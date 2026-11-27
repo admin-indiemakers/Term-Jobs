@@ -1320,7 +1320,15 @@ export function mountOpenRolesEngine(container, options = {}) {
         count = query('#count'), empty = query('#empty'), r2 = query('#reset2'),
         pager = query('#pager'), toolbar = query('.toolbar');
       var chev = function (d) { return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + (d < 0 ? 'M15 6l-6 6 6 6' : 'M9 6l6 6-6 6') + '"/></svg>'; };
-      const splitLocations = location => (location || '').split(',').map(value => value.trim()).filter(Boolean);
+      function splitLocations(location) {
+        return (location || '').split(',').map(value => {
+          const city = value.trim()
+            .replace(/^India\s*\/\s*/i, '')
+            .replace(/\s*\(\s*(?:work from office|WFO)\s*\)$/i, '')
+            .trim();
+          return /^(?:New\s+)?Delhi(?:\s*\/\s*NCR)?$/i.test(city) ? 'Delhi / NCR' : city;
+        }).filter(Boolean);
+      }
       const locationKey = value => value.toLowerCase();
       function match(c, t) {
         return (!t || c.dataset.q.indexOf(t) > -1)
