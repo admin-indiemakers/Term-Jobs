@@ -222,7 +222,7 @@ def posting_view(row, link=None, applicants_count=None, viewers_count=None):
         viewers_count = db.requisition_views.count_documents({'requisition_id': row['id']})
     return {'id': row['id'], 'title': row.get('title'), 'company_name': row.get('company_name'),
             'company_logo_url': row.get('company_logo_url') or '',
-            'status': row.get('status'), 'structured_role': role, 'internal_link': link,
+            'status': row.get('status'), 'featured': row.get('featured', False), 'structured_role': role, 'internal_link': link,
             'created_at': row.get('created_at'), 'applicants_count': applicants_count,
             'viewers_count': viewers_count}
 
@@ -336,6 +336,25 @@ def edit_posting(requisition_id: str, body: PostingDetails, user=Depends(require
     db.requisition_internal_links.update_one({'_id': requisition_id}, {'$set': {'url': body.internal_link}}, upsert=True)
     cache.clear()
     return posting_view(db.requisitions.find_one(query))
+
+
+class FeaturedIn(BaseModel):
+    featured: bool = Field(strict=True)
+
+
+@router.patch('/{requisition_id}/featured')
+def set_posting_featured(requisition_id: str, body: FeaturedIn):
+    query = {'id': requisition_id, **MANAGED}
+    result = db.requisitions.update_one(
+        {**query, 'status': 'Published'},
+        {'$set': {'featured': body.featured}},
+    )
+    if not result.matched_count:
+        if not db.requisitions.find_one(query, {'_id': 1}):
+            raise HTTPException(404, 'Managed requisition not found.')
+        raise HTTPException(409, 'Only published requisitions can be featured.')
+    cache.clear()
+    return {'id': requisition_id, 'featured': body.featured}
 
 
 @router.get('/{requisition_id}/applicants')

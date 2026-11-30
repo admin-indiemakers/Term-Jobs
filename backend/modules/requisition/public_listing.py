@@ -99,13 +99,13 @@ def public_listing(page=1, page_size=8, q='', work_mode='', family='', location=
     base_match = {'$and': filters} if filters else {}
     selected_match = {'$and': [base_match, {'_category': category}]} if category else base_match
 
-    sort_criteria = {'created_at': -1, 'id': 1}
+    sort_criteria = {'_featured': -1, 'created_at': -1, 'id': 1}
     score_fields = []
     if q.strip():
         raw_q = q.strip()
         escaped = re.escape(raw_q)
         word_start = r'\b' if raw_q[0].isalnum() or raw_q[0] == '_' else r'(^|[^\w])'
-        sort_criteria = {'_search_score': -1, 'created_at': -1, 'id': 1}
+        sort_criteria = {'_featured': -1, '_search_score': -1, 'created_at': -1, 'id': 1}
         score_fields = [
             {'$addFields': {
                 '_title_match': {
@@ -175,6 +175,7 @@ def public_listing(page=1, page_size=8, q='', work_mode='', family='', location=
         {'$addFields': {
             '_profile': {'$ifNull': [{'$arrayElemAt': ['$_profiles', 0]}, {}]},
             '_tenant': {'$ifNull': [{'$arrayElemAt': ['$_tenants', 0]}, {}]},
+            '_featured': {'$ifNull': ['$featured', False]},
             '_family': _family_expression(),
             '_category': _category_expression(),
         }},
@@ -185,7 +186,7 @@ def public_listing(page=1, page_size=8, q='', work_mode='', family='', location=
         {'$facet': {
             'items': [{'$match': selected_match}, {'$sort': sort_criteria},
                       {'$skip': (page - 1) * page_size}, {'$limit': page_size},
-                      {'$project': {'_id': 0, 'id': 1, 'title': 1, 'created_at': 1, 'structured_role': 1,
+                      {'$project': {'_id': 0, 'id': 1, 'title': 1, 'created_at': 1, 'structured_role': 1, '_featured': 1,
                                     'generated_jd_markdown': 1, 'intent.description': 1, 'company_logo_url': 1,
                                     '_profile': 1, '_tenant': 1, '_company': 1}}],
             'total': [{'$match': selected_match}, {'$count': 'count'}],
@@ -212,7 +213,7 @@ def public_listing(page=1, page_size=8, q='', work_mode='', family='', location=
             if re.search(rf'{word_start}{escaped}', row.get('_company') or '', re.I):
                 return 40
             return 10
-        raw_items = sorted(raw_items, key=_score, reverse=True)
+        raw_items = sorted(raw_items, key=lambda row: (row['_featured'], _score(row)), reverse=True)
 
     return {
         'items': [_public_item(row) for row in raw_items], 'page': page, 'page_size': page_size,
@@ -244,7 +245,7 @@ def _public_item(row):
         'range_max': stored.get('range_vendor_max') or stored.get('target_rate_max'),
     }
     return {'id': row['id'], 'ref': f"REQ-{row['id'][:6].upper()}", 'title': row.get('title') or role['title'],
-            'company_name': row['_company'], 'company_industry': profile.get('industry') or 'Technology',
+            'featured': row.get('_featured', False), 'company_name': row['_company'], 'company_industry': profile.get('industry') or 'Technology',
             'company_location': profile.get('location') or 'India',
             'company_logo_url': row.get('company_logo_url') or profile.get('logo_url') or tenant.get('logo_url') or '',
             'job_family': role['job_family'], 'work_mode': role['work_mode'] or 'Onsite',

@@ -46,6 +46,7 @@ class Requisition(Model):
         "client_request_id": None,
         "created_by": None,
         "status": "Draft",
+        "featured": False,
         "title": None,
         "intent": None,
         "intake_answers": list,

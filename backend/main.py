@@ -2114,6 +2114,7 @@ def list_public_requisitions(response: Response = None) -> list[dict]:
             .order_by(models.Requisition.created_at.desc())
             .all()
         )
+        rows.sort(key=lambda row: getattr(row, "featured", False) is True, reverse=True)
         needed_cp_ids = {r.company_profile_id for r in rows if r.company_profile_id}
         profiles = {}
         if needed_cp_ids:

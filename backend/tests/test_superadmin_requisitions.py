@@ -81,6 +81,36 @@ def test_published_requisition_appears_on_public_open_roles_page(setup, monkeypa
     assert client.get('/api/public/requisitions/page').json()['items'] == []
 
 
+def test_featured_posting_moves_to_first_public_page_and_can_be_unfeatured(setup, monkeypatch):
+    database, _, client, user = setup
+    monkeypatch.setattr(public_listing, 'db', database)
+    first, second = [
+        client.post('/api/superadmin/requisitions', json=payload()).json()
+        for _ in range(2)
+    ]
+    # Older postings can lack the field entirely.
+    database.requisitions.update_one({'id': second['id']}, {'$unset': {'featured': ''}})
+    path = f"/api/superadmin/requisitions/{first['id']}/featured"
+    listing = '/api/public/requisitions/page?page_size=1'
+    assert client.get(listing).json()['items'][0]['id'] == second['id']
+
+    user.role = 'Hiring Manager'
+    assert client.patch(path, json={'featured': True}).status_code == 403
+    user.role = 'Super Admin'
+    assert client.patch(path, json={'featured': True}).status_code == 200
+    admin_rows = client.get('/api/superadmin/requisitions').json()
+    assert {row['id']: row['featured'] for row in admin_rows} == {
+        first['id']: True, second['id']: False,
+    }
+    featured = client.get(listing + '&q=Marketing').json()['items'][0]
+    assert featured['id'] == first['id'] and featured['featured'] is True
+
+    assert client.patch(path, json={'featured': False}).status_code == 200
+    assert client.get(listing).json()['items'][0]['id'] == second['id']
+    assert client.post(f"/api/superadmin/requisitions/{first['id']}/close").status_code == 200
+    assert client.patch(path, json={'featured': True}).status_code == 409
+
+
 def test_retry_restores_internal_link_if_request_stopped_after_insert(setup):
     database, _, client, _ = setup
     body = payload(internal_link='https://example.com/brief')

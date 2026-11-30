@@ -1,7 +1,7 @@
 import AdminPageHeader from '../components/admin/AdminPageHeader';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Building2, Plus, Users, Eye, FileText, X, RefreshCw, ExternalLink, Pencil, ImagePlus } from 'lucide-react';
+import { Building2, Plus, Users, Eye, FileText, X, RefreshCw, ExternalLink, Pencil, ImagePlus, Star } from 'lucide-react';
 import { request } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import ResumePreviewModal from '../components/ResumePreviewModal';
@@ -72,6 +72,7 @@ export default function SuperAdminRequisitions() {
   const [applicantError, setApplicantError] = useState('');
   const [preview, setPreview] = useState(null);
   const [closing, setClosing] = useState(false);
+  const [featuringId, setFeaturingId] = useState(null);
   const [reviewTab, setReviewTab] = useState('applicants');
   const [viewerPage, setViewerPage] = useState(1);
   const [viewerData, setViewerData] = useState(null);
@@ -242,6 +243,24 @@ export default function SuperAdminRequisitions() {
     }
     finally { setSaving(false); }
   };
+  const toggleFeatured = async (row) => {
+    setFeaturingId(row.id);
+    setError('');
+    try {
+      await request(`/api/superadmin/requisitions/${row.id}/featured`, {
+        method: 'PATCH',
+        token,
+        body: { featured: !row.featured },
+      });
+      window.dispatchEvent(new Event('tj-requisitions-updated'));
+      await load();
+    } catch (err) {
+      setError(err.message || 'Could not update the featured opening.');
+    } finally {
+      setFeaturingId(null);
+    }
+  };
+
   const closePosting = async () => {
     setClosing(true); setError('');
     try {
@@ -321,11 +340,28 @@ export default function SuperAdminRequisitions() {
         </dialog>
         {['Open', 'Closed'].map(sectionName => {
           const sectionRows = rows.filter(row => (row.status === 'Closed') === (sectionName === 'Closed'));
+          if (sectionName === 'Open') {
+            sectionRows.sort((a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)));
+          }
           return (
         <section key={sectionName} className="rounded-2xl border bg-white overflow-hidden" aria-label={`${sectionName} requisitions`}>
           <div className="border-b px-5 py-4 font-semibold">{sectionName} requisitions ({sectionRows.length})</div>
           {!hasLoaded ? <p className="p-8 text-gray-500">{loading ? 'Loading requisitions…' : 'Requisitions unavailable. Refresh to try again.'}</p> : !sectionRows.length ? <div className="p-10 text-center text-gray-500"><Building2 className="mx-auto mb-3" /><p>No {sectionName.toLowerCase()} requisitions.</p><p className="text-sm mt-1">{sectionName === 'Closed' ? 'Expired and manually closed postings appear here. Applicants remain available.' : 'Use Post Requisition to publish a role.'}</p></div> :
-            <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-gray-50 text-gray-500"><tr>{['Role / company', 'Work mode / location', 'Due date', 'Status', 'Viewers', 'Applicants', 'Actions'].map(label => <th key={label} className="px-5 py-3 font-medium">{label}</th>)}</tr></thead><tbody className="divide-y">{sectionRows.map(row => <tr key={row.id} className={selected?.id === row.id ? 'bg-gray-50' : ''}><td className="px-5 py-4"><p className="mb-1.5 font-mono text-xs font-semibold text-gray-500" title={row.id}>{requisitionRef(row.id)}</p><button type="button" onClick={() => openReview(row)} className="text-left font-semibold hover:underline">{row.title}</button><p className="mt-1 text-gray-500">{row.company_name}</p></td><td className="px-5 py-4">{row.structured_role?.work_mode ?? '—'}<p className="text-gray-500">{row.structured_role?.location ?? '—'}</p></td><td className="px-5 py-4">{row.structured_role?.submission_deadline ?? '—'}</td><td className="px-5 py-4">{row.status}</td><td className="px-5 py-4"><button type="button" onClick={() => openReview(row, 'viewers')} aria-label={`View viewers for ${row.title}`} className="flex items-center gap-2 whitespace-nowrap rounded-lg border px-3 py-2 hover:bg-gray-100"><Eye size={16} /> {row.viewers_count ?? 0} · View viewers</button></td><td className="px-5 py-4"><button type="button" onClick={() => openReview(row)} aria-label={`View applicants for ${row.title}`} className="flex items-center gap-2 whitespace-nowrap rounded-lg border px-3 py-2 hover:bg-gray-100"><Users size={16} /> {row.applicants_count} · View applicants</button></td><td className="px-5 py-4"><button type="button" disabled={saving} onClick={() => editPosting(row)} className="flex items-center gap-2 rounded-lg border px-3 py-2 hover:bg-gray-100"><Pencil size={16} /> Edit</button></td></tr>)}</tbody></table></div>}
+            <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-gray-50 text-gray-500"><tr>{['Role / company', 'Work mode / location', 'Due date', 'Status', 'Viewers', 'Applicants', 'Actions'].map(label => <th key={label} className="px-5 py-3 font-medium">{label}</th>)}</tr></thead><tbody className="divide-y">{sectionRows.map(row => <tr key={row.id} className={selected?.id === row.id ? 'bg-gray-50' : ''}><td className="px-5 py-4"><p className="mb-1.5 font-mono text-xs font-semibold text-gray-500" title={row.id}>{requisitionRef(row.id)}</p><button type="button" onClick={() => openReview(row)} className="text-left font-semibold hover:underline">{row.title}</button><p className="mt-1 text-gray-500">{row.company_name}</p></td><td className="px-5 py-4">{row.structured_role?.work_mode ?? '—'}<p className="text-gray-500">{row.structured_role?.location ?? '—'}</p></td><td className="px-5 py-4">{row.structured_role?.submission_deadline ?? '—'}</td><td className="px-5 py-4">{row.status}</td><td className="px-5 py-4"><button type="button" onClick={() => openReview(row, 'viewers')} aria-label={`View viewers for ${row.title}`} className="flex items-center gap-2 whitespace-nowrap rounded-lg border px-3 py-2 hover:bg-gray-100"><Eye size={16} /> {row.viewers_count ?? 0} · View viewers</button></td><td className="px-5 py-4"><button type="button" onClick={() => openReview(row)} aria-label={`View applicants for ${row.title}`} className="flex items-center gap-2 whitespace-nowrap rounded-lg border px-3 py-2 hover:bg-gray-100"><Users size={16} /> {row.applicants_count} · View applicants</button></td><td className="px-5 py-4"><div className="flex items-center gap-2">
+              {row.status === 'Published' && (
+                <button
+                  type="button"
+                  aria-label={`Feature ${row.title}`}
+                  aria-pressed={Boolean(row.featured)}
+                  title={row.featured ? 'Remove from featured openings' : 'Feature opening'}
+                  disabled={loading || featuringId !== null}
+                  onClick={() => toggleFeatured(row)}
+                  className={`rounded-lg border p-2 hover:bg-gray-100 disabled:opacity-60 ${row.featured ? 'text-amber-600' : 'text-gray-500'}`}
+                >
+                  <Star size={18} fill={row.featured ? 'currentColor' : 'none'} aria-hidden="true" />
+                </button>
+              )}
+              <button type="button" disabled={saving} onClick={() => editPosting(row)} className="flex items-center gap-2 rounded-lg border px-3 py-2 hover:bg-gray-100"><Pencil size={16} /> Edit</button></div></td></tr>)}</tbody></table></div>}
         </section>
           );
         })}

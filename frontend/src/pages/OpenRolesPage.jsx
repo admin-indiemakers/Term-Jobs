@@ -2302,6 +2302,8 @@ export default function OpenRolesPage({ enabled = true }) {
         );
       });
       items.sort((a, b) => {
+        const featured = Number(Boolean(b.featured)) - Number(Boolean(a.featured));
+        if (featured) return featured;
         const aTitle = matchesSearch(a.title || a.structured_role?.title || '', q) ? 10 : 0;
         const bTitle = matchesSearch(b.title || b.structured_role?.title || '', q) ? 10 : 0;
         if (aTitle !== bTitle) return bTitle - aTitle;
