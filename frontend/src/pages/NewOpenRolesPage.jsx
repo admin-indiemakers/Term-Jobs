@@ -209,6 +209,58 @@ export default function NewOpenRolesPage({ enabled = true }) {
 
     document.body.classList.add('new-open-roles-active');
 
+    const attachCancelBtnIfApplied = () => {
+      const appliedBtns = document.querySelectorAll('[data-apply][data-applied="true"], .applied-attend-btn');
+      appliedBtns.forEach((btn) => {
+        if (!btn.classList.contains('block')) return;
+        if (btn.parentElement?.querySelector('.cancel-interview-btn')) return;
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'cancel-interview-btn';
+        cancelBtn.textContent = 'Cancel Interview';
+        cancelBtn.style.cssText = 'width:100%;margin-top:8px;padding:11px 18px;border-radius:999px;border:1px solid rgba(225,29,72,0.35);background:rgba(225,29,72,0.08);color:#e11d48;font-weight:700;font-size:14px;cursor:pointer;transition:all 0.15s ease;';
+        cancelBtn.onclick = async (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (!window.confirm('Are you sure you want to cancel this interview?')) return;
+          try {
+            const auth = candidateAuthRef.current;
+            const cEmail = (auth?.candidateUser?.candidate_email || auth?.candidateUser?.email || '').trim().toLowerCase();
+            const slug = btn.getAttribute('data-apply') || '';
+            if (cEmail && slug) {
+              const portalRes = await fetch(`${API_BASE_URL}/api/interviews/candidate/portal?email=${encodeURIComponent(cEmail)}`);
+              if (portalRes.ok) {
+                const portalData = await portalRes.json();
+                const match = (portalData.rounds || []).find((r) => (r.requisition_id === slug || r.slug === slug) && !['completed', 'evaluated', 'cancelled'].includes(String(r.status || '').toLowerCase()));
+                if (match?.id) {
+                  await fetch(`${API_BASE_URL}/api/interviews/candidate/portal/${match.id}/cancel`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email: cEmail, token: match.candidate_token || '' }),
+                  });
+                }
+              }
+            }
+            btn.removeAttribute('data-applied');
+            btn.classList.remove('applied-attend-btn');
+            btn.innerHTML = 'Apply for this role &rarr;';
+            cancelBtn.remove();
+            const toastEl = document.getElementById('dtoast');
+            if (toastEl) {
+              toastEl.textContent = 'Interview cancelled.';
+              toastEl.classList.add('on');
+              setTimeout(() => toastEl.classList.remove('on'), 3000);
+            }
+          } catch (_) {}
+        };
+        btn.insertAdjacentElement('afterend', cancelBtn);
+      });
+    };
+
+    attachCancelBtnIfApplied();
+    const cancelObserver = new MutationObserver(attachCancelBtnIfApplied);
+    cancelObserver.observe(containerRef.current, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-applied', 'class'] });
+
     const handleStartAiInterview = async ({ slug, title, company, roundId, token }) => {
       const cand = candidateAuthRef.current?.candidateUser || (() => {
         try {
