@@ -209,10 +209,12 @@ export default function NewOpenRolesPage({ enabled = true }) {
 
     document.body.classList.add('new-open-roles-active');
 
+    let cancelObserver = null;
     const attachCancelBtnIfApplied = () => {
-      const appliedBtns = document.querySelectorAll('[data-apply][data-applied="true"], .applied-attend-btn');
+      const appliedBtns = document.querySelectorAll('[data-apply].block[data-applied="true"], .block.applied-attend-btn');
+      if (!appliedBtns.length) return;
+      if (cancelObserver) cancelObserver.disconnect();
       appliedBtns.forEach((btn) => {
-        if (!btn.classList.contains('block')) return;
         if (btn.parentElement?.querySelector('.cancel-interview-btn')) return;
         const cancelBtn = document.createElement('button');
         cancelBtn.type = 'button';
@@ -255,11 +257,14 @@ export default function NewOpenRolesPage({ enabled = true }) {
         };
         btn.insertAdjacentElement('afterend', cancelBtn);
       });
+      if (cancelObserver && containerRef.current) {
+        cancelObserver.observe(containerRef.current, { childList: true, subtree: true });
+      }
     };
 
     attachCancelBtnIfApplied();
-    const cancelObserver = new MutationObserver(attachCancelBtnIfApplied);
-    cancelObserver.observe(containerRef.current, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-applied', 'class'] });
+    cancelObserver = new MutationObserver(attachCancelBtnIfApplied);
+    cancelObserver.observe(containerRef.current, { childList: true, subtree: true });
 
     const handleStartAiInterview = async ({ slug, title, company, roundId, token }) => {
       const cand = candidateAuthRef.current?.candidateUser || (() => {
