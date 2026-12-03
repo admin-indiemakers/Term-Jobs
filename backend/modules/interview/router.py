@@ -638,7 +638,14 @@ def candidate_portal_endpoint(
     if not clean_email and not clean_token:
         raise HTTPException(status_code=400, detail="Candidate invitation token or email is required")
 
-    return {"rounds": list(rounds_by_id.values())}
+    deduped = {}
+    for r in rounds_by_id.values():
+        if str(r.get("status", "")).lower() == "cancelled":
+            continue
+        key = r.get("requisition_id") or r.get("job_title") or r.get("id")
+        if key not in deduped:
+            deduped[key] = r
+    return {"rounds": list(deduped.values())}
 
 
 class CancelCandidateInterviewRequest(BaseModel):
