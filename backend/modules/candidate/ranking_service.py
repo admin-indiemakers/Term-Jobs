@@ -191,8 +191,19 @@ def calculate_candidate_match(
         ratio = skill_hits / max(len(req_skills), 1)
         skill_score = min(40.0, ratio * 40.0 + (5.0 if skill_hits >= 2 else 0.0))
     else:
-        # Generic role without explicit skill list: score by keyword overlap
-        skill_score = 25.0
+        # Generic role without explicit skill list: score by meaningful keyword overlap
+        stopwords = {"and", "or", "in", "at", "for", "to", "the", "a", "an", "of", "with", "on", "is", "are", "be", "we", "you", "our", "role", "position", "work", "team", "experience"}
+        req_desc = _clean_str(requisition.get("description")).lower()
+        req_tokens = {w for w in re.findall(r"[a-z0-9+#.-]{3,}", f"{req_title} {req_desc}") if w not in stopwords}
+        cand_tokens = {w for w in re.findall(r"[a-z0-9+#.-]{3,}", cand_corpus) if w not in stopwords}
+        if req_tokens and cand_tokens:
+            overlap = req_tokens.intersection(cand_tokens)
+            overlap_ratio = len(overlap) / min(len(req_tokens), 20)
+            skill_score = min(40.0, round(overlap_ratio * 40.0, 1))
+            if overlap and not matched_skills:
+                matched_skills = [w.capitalize() for w in sorted(overlap)[:5]]
+        else:
+            skill_score = 10.0
 
     # 2. Title & Semantic Fit (0 - 30 pts)
     title_score = 0.0

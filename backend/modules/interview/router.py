@@ -641,6 +641,39 @@ def candidate_portal_endpoint(
     return {"rounds": list(rounds_by_id.values())}
 
 
+class CancelCandidateInterviewRequest(BaseModel):
+    email: Optional[str] = None
+    token: Optional[str] = None
+
+
+@router.post("/candidate/portal/{round_id}/cancel")
+def cancel_candidate_portal_interview(round_id: str, body: CancelCandidateInterviewRequest):
+    """Allow a candidate to cancel their own scheduled/active interview round."""
+    from modules.shared.db import db
+    clean_email = (body.email or "").strip().lower()
+    clean_token = (body.token or "").strip()
+    if not clean_email and not clean_token:
+        raise HTTPException(status_code=400, detail="Candidate email or token is required")
+
+    round_doc = db["interview_rounds"].find_one({"id": round_id})
+    if not round_doc:
+        raise HTTPException(status_code=404, detail="Interview round not found")
+
+    round_email = (round_doc.get("candidate_email") or "").strip().lower()
+    round_token = (round_doc.get("candidate_token") or "").strip()
+    if not ((clean_email and round_email == clean_email) or (clean_token and round_token == clean_token)):
+        raise HTTPException(status_code=403, detail="Not authorized to cancel this interview")
+
+    if str(round_doc.get("status", "")).lower() in ("completed", "evaluated"):
+        raise HTTPException(status_code=400, detail="Completed interviews cannot be cancelled")
+
+    db["interview_rounds"].update_one(
+        {"id": round_id},
+        {"$set": {"status": "Cancelled", "cancelled_by": "candidate"}}
+    )
+    return {"status": "ok", "round_id": round_id, "new_status": "Cancelled"}
+
+
 class AttendAiInterviewRequest(BaseModel):
     email: Optional[str] = None
     name: Optional[str] = None
