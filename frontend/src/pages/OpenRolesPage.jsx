@@ -1,4 +1,4 @@
-﻿import './OpenRolesPage.css';
+import './OpenRolesPage.css';
 import { loadOpenRolesPage } from '../utils/loadOpenRoles';
 import { trackRoleView } from '../utils/trackRoleView';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
@@ -6177,6 +6177,41 @@ export default function OpenRolesPage({ enabled = true }) {
                                     : 'Send to My Email'}
                             </span>
                           </button>
+
+                          {!['completed', 'evaluated', 'cancelled'].includes(String(round.status || '').toLowerCase()) && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (!window.confirm('Are you sure you want to cancel this interview?')) return;
+                                try {
+                                  const email = (
+                                    candidateUser?.candidate_email ||
+                                    candidateUser?.email ||
+                                    candidateUser?.details?.candidate_email ||
+                                    round.candidate_email ||
+                                    ''
+                                  ).trim().toLowerCase();
+                                  const res = await fetch(`${API_BASE_URL}/api/interviews/candidate/portal/${round.id}/cancel`, {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({
+                                      email,
+                                      token: round.candidate_token || '',
+                                    }),
+                                  });
+                                  if (res.ok) {
+                                    setCandidateInterviews((prev) => prev.filter((item) => item.id !== round.id));
+                                  }
+                                } catch (err) {
+                                  console.error('Failed to cancel interview:', err);
+                                }
+                              }}
+                              className="flex-1 sm:flex-none px-3.5 py-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 hover:text-rose-200 text-xs font-semibold transition flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
+                            >
+                              <X size={13} />
+                              <span>Cancel Interview</span>
+                            </button>
+                          )}
 
                           <button
                             type="button"

@@ -2376,7 +2376,12 @@ async def apply_to_requisition(
         "candidate_email": clean_email,
         "requisition_id": requisition_id
     })
-    if existing_sub:
+    existing_round = db["interview_rounds"].find_one({
+        "candidate_email": clean_email,
+        "requisition_id": requisition_id,
+        "status": {"$ne": "Cancelled"}
+    })
+    if existing_sub or existing_round:
         raise HTTPException(
             status_code=400,
             detail="You have already submitted an application for this role. Your profile is currently under review."

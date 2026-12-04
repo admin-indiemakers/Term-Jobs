@@ -5113,16 +5113,16 @@ body.on-profile #profile-page {
   max-height: 100%;
   object-fit: contain;
   border-radius: inherit;
-  padding: 4px;
+  padding: 0;
   box-sizing: border-box;
   display: block;
 }
 
 .logo.logo-has-img,
 .sc .lt.lt-has-img {
-  background: #ffffff !important;
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
   overflow: hidden;
   display: flex !important;
   align-items: center;

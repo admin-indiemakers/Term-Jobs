@@ -485,7 +485,6 @@ export default function DashboardLayout() {
     isCompanyAdmin
       ? [
         { to: '/dashboard/admin', label: 'Dashboard', end: true, section: 'WORKSPACE', icon: LayoutDashboard },
-        { to: '/dashboard/admin/chat', label: 'AI Chat', end: true, section: 'WORKSPACE', icon: Sparkles },
         { to: '/dashboard/admin/team', label: 'Team Members', end: false, section: 'MANAGEMENT', icon: Users },
         { to: '/dashboard/admin/hiring-managers', label: 'Hiring', end: false, section: 'MANAGEMENT', icon: Users },
         { to: '/dashboard/admin/directors', label: 'Directors', end: false, section: 'MANAGEMENT', icon: UserCheck },
@@ -495,7 +494,6 @@ export default function DashboardLayout() {
       ]
       : userRole === 'Hiring Manager'
         ? [
-          { to: '/dashboard/hiring-manager', label: 'AI Chat', end: true, section: 'WORKSPACE', icon: Icons.Chat },
           { to: '/dashboard/hiring-manager/legacy', label: 'AI Assistant', end: true, section: 'WORKSPACE', icon: Icons.Chat },
           { to: '/dashboard/hiring-manager/chat', label: 'Dashboard', end: true, section: 'WORKSPACE', icon: Icons.Dashboard },
           { to: '/dashboard/requisitions', label: 'Requisitions', end: false, section: 'HIRING', icon: Icons.Requisitions, count: hmCounts.requisitions },

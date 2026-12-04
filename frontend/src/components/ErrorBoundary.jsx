@@ -23,7 +23,7 @@ export class ErrorBoundary extends React.Component {
        error.message.includes('Loading chunk') ||
        error.name === 'ChunkLoadError');
 
-    if (isChunkLoadError && typeof window !== 'undefined') {
+    if (isChunkLoadError && import.meta.env.PROD && typeof window !== 'undefined') {
       const reloadKey = 'tj_last_chunk_reload';
       const lastReload = window.sessionStorage?.getItem(reloadKey);
       const now = Date.now();

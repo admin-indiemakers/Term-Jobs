@@ -1302,6 +1302,7 @@ export default function NewRequisition() {
                       type="date"
                       value={prefill.submission_deadline}
                       min={todayForDeadline()}
+                      max="9999-12-31"
                       onChange={(e) => handlePrefillChange('process', 'submission_deadline', e.target.value)}
                       className="w-full bg-red-50/40 border border-red-300 rounded-xl px-3.5 py-2 text-xs font-extrabold text-red-900 focus:outline-none focus:border-red-600 focus:ring-1 focus:ring-red-500/20 transition-all"
                       required

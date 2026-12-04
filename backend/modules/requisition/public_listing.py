@@ -171,9 +171,10 @@ def public_listing(page=1, page_size=8, q='', work_mode='', family='', location=
     pipeline = [
         {'$match': live},
         {'$lookup': {'from': 'company_profiles', 'localField': 'company_profile_id', 'foreignField': 'id', 'as': '_profiles'}},
+        {'$lookup': {'from': 'company_profiles', 'localField': 'tenant_id', 'foreignField': 'tenant_id', 'as': '_profiles_by_tenant'}},
         {'$lookup': {'from': 'tenants', 'localField': 'tenant_id', 'foreignField': 'id', 'as': '_tenants'}},
         {'$addFields': {
-            '_profile': {'$ifNull': [{'$arrayElemAt': ['$_profiles', 0]}, {}]},
+            '_profile': {'$ifNull': [{'$arrayElemAt': ['$_profiles', 0]}, {'$ifNull': [{'$arrayElemAt': ['$_profiles_by_tenant', 0]}, {}]}]},
             '_tenant': {'$ifNull': [{'$arrayElemAt': ['$_tenants', 0]}, {}]},
             '_featured': {'$ifNull': ['$featured', False]},
             '_family': _family_expression(),

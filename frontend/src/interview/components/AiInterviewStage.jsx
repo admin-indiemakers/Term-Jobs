@@ -535,6 +535,7 @@ export function AiInterviewStage({
         recognition.continuous = true;
         recognition.interimResults = true;
         recognition.lang = 'en-US';
+        let processedResultIndex = 0;
 
         recognition.onstart = () => {
           setSttEngine('browser');
@@ -544,34 +545,37 @@ export function AiInterviewStage({
           // If AI is speaking or turn changed, ignore speech from speakers!
           if (isAiSpeakingRef.current || capturedTurnId !== currentTurnIdRef.current) return;
 
-          let sessionFinal = '';
           let sessionInterim = '';
 
-          for (let i = 0; i < event.results.length; ++i) {
+          for (let i = processedResultIndex; i < event.results.length; ++i) {
             const res = event.results[i];
             if (!res) continue;
             const transcript = (res[0]?.transcript || '').trim();
-            if (!transcript) continue;
+            if (!transcript) {
+              if (res.isFinal) processedResultIndex = i + 1;
+              continue;
+            }
 
             if (res.isFinal) {
               if (res[0]?.confidence) {
                 setSpeechConfidence(Math.round(res[0].confidence * 100));
               }
-              sessionFinal = deduplicateOverlap(sessionFinal, transcript);
+              const cleanFinal = collapseWordStutters(transcript);
+              const base = baseTextRef.current.trim();
+              baseTextRef.current = (base ? deduplicateOverlap(base, cleanFinal) : cleanFinal)
+                .replace(/\s+/g, ' ')
+                .trim();
+              processedResultIndex = i + 1;
             } else {
               sessionInterim = deduplicateOverlap(sessionInterim, transcript);
             }
           }
 
-          const cleanFinal = collapseWordStutters(sessionFinal);
           const cleanInterim = collapseWordStutters(sessionInterim);
-
-          const currentSpoken = cleanInterim
-            ? deduplicateOverlap(cleanFinal, cleanInterim)
-            : cleanFinal;
-
           const base = baseTextRef.current.trim();
-          const full = base ? deduplicateOverlap(base, currentSpoken) : currentSpoken;
+          const full = cleanInterim
+            ? (base ? deduplicateOverlap(base, cleanInterim) : cleanInterim)
+            : base;
           const clean = full.replace(/\s+/g, ' ').trim();
 
           setCurrentAnswer(clean);
