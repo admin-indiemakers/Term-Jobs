@@ -81,6 +81,9 @@ from contextlib import asynccontextmanager
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Modern lifespan context manager for startup & shutdown tasks."""
+    from modules.shared.config import resolve_mongodb_url
+
+    resolve_mongodb_url()
     is_serverless = bool(os.getenv("VERCEL") or os.getenv("AWS_LAMBDA_FUNCTION_NAME"))
     worker_task = None
 
@@ -170,7 +173,7 @@ async def vercel_routing_middleware(request: Request, call_next):
         request.scope["path"] = target
         request.scope["root_path"] = ""
 
-    # Deployment branch is authoritative; client headers cannot select production.
+    # Deployment metadata is authoritative; client headers cannot select production.
     from modules.shared.config import current_cluster_var, is_dev_qa_environment
     target_cluster = "dev_qa" if is_dev_qa_environment() else "main"
     from modules.shared.database_access import rejects_environment_request

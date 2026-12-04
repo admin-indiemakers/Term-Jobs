@@ -15,7 +15,7 @@ export function backendTarget(env = process.env) {
     deploymentUrl.startsWith('qa.') ||
     deploymentUrl.startsWith('qa-')
   );
-  const production = branch === 'main' && env.VERCEL_ENV === 'production' && !qaDeployment;
+  const production = env.VERCEL_GIT_COMMIT_REF === 'main' && env.VERCEL_ENV === 'production';
   const bashaar = branch === 'bashaar_edit';
   const configured = production ? env.PRODUCTION_BACKEND_URL || PRODUCTION_BACKEND
     : bashaar ? env.BASHAAR_BACKEND_URL || env.QA_BACKEND_URL || env.DEV_QA_BACKEND_URL || QA_BACKEND

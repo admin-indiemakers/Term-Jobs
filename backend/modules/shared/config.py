@@ -2,96 +2,77 @@ from contextvars import ContextVar
 from typing import Any
 import os
 from pathlib import Path
-from dotenv import load_dotenv
+from urllib.parse import urlsplit
+from dotenv import dotenv_values
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 current_cluster_var: ContextVar[str | None] = ContextVar("current_cluster", default=None)
 
-# Ensure .env from backend directory is loaded
 backend_env = Path(__file__).resolve().parent.parent.parent / ".env"
-if backend_env.exists():
-    load_dotenv(dotenv_path=backend_env, override=not bool(os.getenv("VERCEL")))
-else:
-    load_dotenv(override=not bool(os.getenv("VERCEL")))
+if not os.getenv("VERCEL"):
+    for key, value in dotenv_values(backend_env).items():
+        if value is not None and not key.startswith("VERCEL"):
+            os.environ.setdefault(key, value)
 
-DEV_QA_MONGODB_URL = "mongodb+srv://worksarjunm_db_user:CwGHqtAh7UY6YB3H@cluster0.9v3d7xx.mongodb.net/?appName=TERMJOB_DEV_QA"
-# Production credentials must exist only in the main deployment's environment.
-PRODUCTION_MONGODB_HOSTS = {'termjob.bnwy4et.mongodb.net'}
-
-
-def detect_branch_name() -> str:
-    """Detect current branch from Vercel / CI environment variables or local .git/HEAD."""
-    for var in ("VERCEL_GIT_COMMIT_REF", "GIT_BRANCH", "BRANCH_NAME"):
-        val = (os.getenv(var) or "").strip().lower()
-        if val:
-            return val
-    for var in ("VERCEL_BRANCH_URL", "VERCEL_URL"):
-        val = (os.getenv(var) or "").strip().lower()
-        if val:
-            host = val.replace("https://", "").replace("http://", "").split("/", 1)[0]
-            if "git-qa-" in host or "-qa-" in host or host.startswith("qa.") or host.startswith("qa-"):
-                return "qa"
-            if "git-dev-" in host or "-dev-" in host or host.startswith("dev.") or host.startswith("dev-"):
-                return "dev"
-    try:
-        repo_root = Path(__file__).resolve().parent.parent.parent.parent
-        git_head = repo_root / ".git" / "HEAD"
-        if git_head.exists():
-            content = git_head.read_text(encoding="utf-8").strip()
-            if "ref: refs/heads/" in content:
-                return content.split("ref: refs/heads/")[-1].strip().lower()
-            return content.strip().lower()
-    except Exception:
-        pass
-    return ""
+# Keep this guard independent of which credentials the deployment received.
+PRODUCTION_MONGODB_HOSTS = {"termjob.bnwy4et.mongodb.net"}
 
 
 def is_dev_qa_environment() -> bool:
-    """Only an explicitly identified main branch may use production."""
-    explicit_environment = (os.getenv("TERMJOBS_ENVIRONMENT") or "").strip().lower()
-    if explicit_environment in ("dev", "qa", "dev_qa", "development", "preview", "staging"):
+    """Only Vercel Production from main can connect to the main database."""
+    if not os.getenv("VERCEL") or os.getenv("VERCEL_ENV") != "production":
         return True
-    if explicit_environment in ("main", "production", "prod"):
-        return False
-    if os.getenv('VERCEL') and os.getenv('VERCEL_ENV') != 'production':
-        return True
-    return detect_branch_name() != "main"
+    branch = os.getenv("VERCEL_GIT_COMMIT_REF")
+    if not branch:
+        raise RuntimeError("Vercel Production requires Git branch metadata.")
+    return branch != "main"
+
+
+def _mongodb_hosts(url: str) -> set[str]:
+    authority = urlsplit(url).netloc.rsplit("@", 1)[-1]
+    hosts = (urlsplit(f"//{server}").hostname for server in authority.split(","))
+    return {host.rstrip(".") for host in hosts if host}
 
 
 def get_mongodb_url_for_cluster(cluster: str) -> str:
-    """Return MongoDB connection string for specific cluster ('dev_qa' or 'main')."""
-    if cluster == "dev_qa" or is_dev_qa_environment():
-        testing_url = (
+    """Read the deployment's MongoDB URL, with support for existing env names."""
+    is_demo = is_dev_qa_environment()
+    production_url = os.getenv("MONGODB_URL_MAIN") or os.getenv("MONGODB_URL_PROD")
+    generic_url = os.getenv("MONGODB_URL")
+    if is_demo or cluster == "dev_qa":
+        # Production can service a demo calendar callback only with a dedicated demo URI.
+        demo_url = (
             os.getenv("MONGODB_URL_DEV_QA")
             or os.getenv("MONGODB_URL_DEV")
             or os.getenv("MONGODB_URL_QA")
-            or DEV_QA_MONGODB_URL
+            or (generic_url if is_demo else None)
         )
-        from urllib.parse import urlsplit
-        # Preview's generic URL may itself be a testing URL, not a production URL.
-        production_urls = [os.getenv(key) for key in ('MONGODB_URL_MAIN', 'MONGODB_URL_PROD')]
-        testing_host = urlsplit(testing_url).hostname
-        if testing_host and (testing_host in PRODUCTION_MONGODB_HOSTS or any(urlsplit(url).hostname == testing_host for url in production_urls if url)):
-            raise RuntimeError('QA/dev database configuration points to a production database host. Connection refused.')
-        return testing_url
-    production_url = (
-        os.getenv("MONGODB_URL_MAIN")
-        or os.getenv("MONGODB_URL_PROD")
-        or os.getenv("MONGODB_URL")
-    )
-    if not production_url:
-        raise RuntimeError('Production database URL is not configured.')
-    return production_url
+        if not demo_url:
+            raise RuntimeError("Demo database URL is not configured.")
+        production_hosts = PRODUCTION_MONGODB_HOSTS | _mongodb_hosts(production_url or "")
+        if not is_demo:
+            production_hosts |= _mongodb_hosts(generic_url or "")
+        if _mongodb_hosts(demo_url) & production_hosts:
+            raise RuntimeError("QA/dev database configuration points to a production database host. Connection refused.")
+        return demo_url
+
+    url = production_url or generic_url
+    if not url:
+        raise RuntimeError("Production database URL is not configured.")
+    hosts = _mongodb_hosts(url)
+    if not hosts or not hosts <= PRODUCTION_MONGODB_HOSTS:
+        raise RuntimeError("Production database URL points outside the main database. Connection refused.")
+    return url
 
 
 def get_active_cluster() -> str:
-    """Determine currently active cluster based on request context, branch, or environment."""
+    """Resolve the deployment cluster or the demo calendar callback context."""
     if is_dev_qa_environment():
         return "dev_qa"
     ctx_cluster = current_cluster_var.get()
     if ctx_cluster in ("dev_qa", "main"):
         return ctx_cluster
-    return "dev_qa" if is_dev_qa_environment() else "main"
+    return "main"
 
 
 def resolve_mongodb_url() -> str:
