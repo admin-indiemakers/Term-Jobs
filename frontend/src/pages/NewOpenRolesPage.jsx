@@ -472,6 +472,9 @@ export default function NewOpenRolesPage({ enabled = true }) {
       if (container) {
         container.removeEventListener('click', handleInterceptClick);
       }
+      if (cancelObserver) {
+        cancelObserver.disconnect();
+      }
       if (typeof unmountEngine === 'function') {
         unmountEngine();
       }
