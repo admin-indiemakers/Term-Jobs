@@ -1017,8 +1017,10 @@ h3 {
   }
 
   .apply.side {
-    display: none
-  }
+    display: grid;
+    position: static;
+    width: 100%;
+}
 
   .bar {
     display: flex;
