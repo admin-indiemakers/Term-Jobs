@@ -283,6 +283,11 @@ export function mountOpenRolesEngine(container, options = {}) {
     function render(j, detEl) {
       var target = detEl || getDet();
       if (!target) return;
+
+      // Remove any previous job mobile bar before rendering a new role
+document.querySelectorAll('.job-mobile-bar').forEach(function (el) {
+  el.remove();
+});
       var sk = (Array.isArray(j.skills) ? j.skills : []).map(function (s) { return '<span class="skill">' + esc(s) + '</span>'; }).join('') + (j.more ? '<span class="skill">+' + j.more + ' more skills</span>' : '');
       if (!sk) sk = '<span class="skill">Open to all skills</span>';
 
@@ -315,10 +320,12 @@ export function mountOpenRolesEngine(container, options = {}) {
           + '<section class="panel"><h2>Skills</h2><div class="skills">' + sk + '</div></section>'
           + '<section class="panel"><h2>How applying works</h2><p style="margin:0;color:var(--muted)">Apply directly with your resume. Your profile is matched against the skills above and reviewed within 48 hours.</p></section></div>'
           + '<aside class="panel apply side"><h2>Interested in this role?</h2><' + tag + ' class="btn primary block' + (hasApplied ? ' applied-attend-btn' : '') + '" ' + ap + '>' + applySideBtnText + '</' + tag + '><button class="btn block" type="button" data-share>Copy link to share</button><small><i></i>Reviewed within 48 hours</small></aside></div>'
-          + '<div class="bar"><button class="btn share" type="button" data-share aria-label="Copy link">Share</button><' + tag + ' class="btn primary' + (hasApplied ? ' applied-attend-btn' : '') + '" ' + ap + '>' + applyBarBtnText + '</' + tag + '></div>';
-
+          + '<div class="job-mobile-bar"><button class="btn share" type="button" data-share aria-label="Copy link">Share</button><' + tag + ' class="btn primary' + (hasApplied ? ' applied-attend-btn' : '') + '" ' + ap + '>' + applyBarBtnText + '</' + tag + '></div>';
+          var mobileBar = target.querySelector('.job-mobile-bar');
         [].slice.call(target.querySelectorAll('[data-share]')).forEach(function (b) { b.addEventListener('click', share); });
-        [].slice.call(target.querySelectorAll('[data-apply]')).forEach(function (b) {
+       var applyButtons = [].slice.call(target.querySelectorAll('[data-apply]'));
+
+applyButtons.forEach(function (b) {
           b.addEventListener('click', function (ev) {
             ev.preventDefault();
             ev.stopPropagation();
@@ -376,7 +383,9 @@ export function mountOpenRolesEngine(container, options = {}) {
               }).catch(function () {});
             }
 
-            [].slice.call(target.querySelectorAll('[data-apply]')).forEach(function (btn) {
+            [].slice.call(document.querySelectorAll(
+    '#detail [data-apply], body > .job-mobile-bar [data-apply]'
+)).forEach(function (btn) {
               btn.setAttribute('data-applied', 'true');
               btn.classList.add('applied-attend-btn');
               if (btn.classList.contains('block')) {
@@ -433,6 +442,13 @@ export function mountOpenRolesEngine(container, options = {}) {
         }
         var dAv = target.querySelector('#d-av-trigger');
         if (dAv) dAv.addEventListener('click', toggleDrawer);
+
+        // Move mobile action bar outside transformed containers
+mobileBar = target.querySelector('.job-mobile-bar');
+
+if (mobileBar) {
+    document.body.appendChild(mobileBar);
+}
       }
 
       function getProf() { return container.querySelector('#profile-page') || document.getElementById('profile-page'); }
@@ -1152,7 +1168,13 @@ export function mountOpenRolesEngine(container, options = {}) {
         var list = getList(), det = getDet();
         if (!list || !det) return;
         var j = findJob(slug); if (!j) return;
-        if (!det.hidden && det.dataset.curSlug === slug) return;
+        if (
+  !det.hidden &&
+  det.dataset.curSlug === slug &&
+  document.querySelector('body > .job-mobile-bar')
+) {
+  return;
+}
         window.__tjY = getScrollPos();
         list.hidden = true;
         list.style.display = 'none';
@@ -1182,6 +1204,11 @@ export function mountOpenRolesEngine(container, options = {}) {
           list.hidden = false;
           list.style.display = '';
         }
+
+        var mobileBar = document.querySelector('body > .job-mobile-bar');
+if (mobileBar) {
+    mobileBar.remove();
+}
         document.body.classList.remove('detail');
         document.title = 'Open Roles – TermJobs';
         if (location.hash && location.hash.indexOf('#job-') === 0) {
@@ -2768,6 +2795,9 @@ export function mountOpenRolesEngine(container, options = {}) {
       cleanups.forEach(fn => {
         try { fn(); } catch (e) { }
       });
+      document.querySelectorAll('body > .job-mobile-bar').forEach(function (bar) {
+  bar.remove();
+});
       // Remove detail overlay modal if present
       const ovs = document.querySelectorAll('.ov.dov');
       ovs.forEach(el => {
