@@ -259,15 +259,67 @@ export default function SuperAdminCandidatePool() {
   };
 
   const [batch, setBatch] = useState(null);
+  const picker = useRef(null);
+  const [dragging, setDragging] = useState(false);
+  const [dropNotice, setDropNotice] = useState('');
+
   function chooseResumes(files) {
-    if (addSubmitting || !files.length) return;
+    if (batch || addSubmitting) {
+      setDropNotice('Finish or close this import before dropping another batch.');
+      return;
+    }
+    setDropNotice('');
+    setShowAddModal(true);
+    setAddError('');
+    if (!files.length) {
+      setAddError('No files received. Select PDF or DOCX files using Choose files.');
+      return;
+    }
     if (files.length === 1) return previewResume(files[0]);
     uploadSequence.current++;
     setReading(false);
     setBatch(Array.from(files));
   }
 
+  // Native file drags can land on the table, dialog, or file input itself.
+  // Capture before the browser opens a file or applies the input default.
+  useEffect(() => {
+    function hasFiles(event) {
+      return Array.from(event.dataTransfer?.types || []).includes('Files');
+    }
+    function over(event) {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+      setDragging(true);
+    }
+    function leave(event) {
+      if (!event.relatedTarget) setDragging(false);
+    }
+    function drop(event) {
+      setDragging(false);
+      const transfer = event.dataTransfer;
+      if (!transfer || (!hasFiles(event) && !transfer.files.length)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const files = Array.from(transfer.files);
+      if (!files.length) {
+        for (const item of Array.from(transfer.items || [])) {
+          const file = item.kind === 'file' && item.getAsFile();
+          if (file) files.push(file);
+        }
+      }
+      chooseResumes(files);
+    }
+    const listeners = { dragenter: over, dragover: over, dragleave: leave, drop, dragend: leave };
+    for (const [type, fn] of Object.entries(listeners)) window.addEventListener(type, fn, true);
+    return () => {
+      for (const [type, fn] of Object.entries(listeners)) window.removeEventListener(type, fn, true);
+    };
+  });
+
   function closeCandidate() {
+    setDropNotice('');
     setBatch(null);
     uploadSequence.current++;
     setReading(false);
@@ -449,10 +501,17 @@ export default function SuperAdminCandidatePool() {
 
   return (
     <div className="admin-page text-left" style={{ fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif" }}>
-      <AdminPageHeader title="Candidate pool" section="Hiring" description="Review talent, inspect resumes, and manage each application in one place.">
+      <AdminPageHeader title="Candidate pool" section="Hiring" description="Drop 50+ resumes anywhere on this page or choose files. PDF or DOCX, up to 4 MB each.">
         {/* Top Right Actions: Notification Bell, Refresh, Export CSV, + Add Candidate & Sign out */}
         <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 flex-wrap">
           <NotificationBell />
+          <input ref={picker} type="file" multiple accept=".pdf,.docx" className="hidden"
+            aria-label="Choose resumes for bulk upload"
+            onChange={e => { if (e.target.files.length) chooseResumes(Array.from(e.target.files)); e.target.value = ''; }} />
+          <button type="button" onClick={() => picker.current.click()}
+            className="rounded-xl bg-teal-800 hover:bg-teal-900 px-4 py-2 text-xs font-bold text-white">
+            Upload resumes
+          </button>
 
           <button
             type="button"
@@ -1300,6 +1359,12 @@ export default function SuperAdminCandidatePool() {
         </div>
       )}
 
+      {dragging && <div className="fixed inset-0 z-[9999] pointer-events-none flex items-center justify-center bg-slate-950/50">
+        <div className="rounded-2xl border-2 border-dashed border-teal-600 bg-white p-10 text-center text-teal-900 shadow-xl">
+          <strong className="block text-xl">{batch || addSubmitting ? 'Finish this import first' : 'Drop resumes to review'}</strong>
+          PDF or DOCX · 4 MB per file
+        </div>
+      </div>}
       {/* Add Candidate Modal */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
@@ -1318,13 +1383,12 @@ export default function SuperAdminCandidatePool() {
               </button>
             </div>
 
+            {dropNotice && <p role="alert" className="p-3 text-sm text-amber-900 bg-amber-50">{dropNotice}</p>}
             {batch ? <ResumeBatch files={batch} token={token} candidates={candidates}
               vendor={addForm.vendor_name} close={closeCandidate} saving={addSubmitting} setSaving={setAddSubmitting}
               refresh={() => fetchPoolData(true).catch(() => {})} /> :
             <form onSubmit={handleAddSubmit} className="p-6 space-y-4 text-xs overflow-y-auto">
-              <div className="rounded-xl border border-dashed border-teal-300 bg-teal-50 p-4"
-                onDragOver={e => e.preventDefault()}
-                onDrop={e => { e.preventDefault(); chooseResumes(e.dataTransfer.files); }}>
+              <div className="rounded-xl border border-dashed border-teal-300 bg-teal-50 p-4">
                 <label className="block font-bold text-teal-900">
                   Drag and drop one or more resumes here · PDF or DOCX up to 4 MB each
                   <input type="file" multiple accept=".pdf,.docx" disabled={addSubmitting}
