@@ -1,3 +1,4 @@
+import ResumeBatch from '../components/admin/ResumeBatch';
 import CandidateApplicationActions from '../components/admin/CandidateApplicationActions';
 import AdminPageHeader, { AdminMetric } from '../components/admin/AdminPageHeader';
 import { useEffect, useState, useMemo, useRef } from 'react';
@@ -257,7 +258,17 @@ export default function SuperAdminCandidatePool() {
     }
   };
 
+  const [batch, setBatch] = useState(null);
+  function chooseResumes(files) {
+    if (addSubmitting || !files.length) return;
+    if (files.length === 1) return previewResume(files[0]);
+    uploadSequence.current++;
+    setReading(false);
+    setBatch(Array.from(files));
+  }
+
   function closeCandidate() {
+    setBatch(null);
     uploadSequence.current++;
     setReading(false);
     setPreviewMessage('');
@@ -1292,11 +1303,11 @@ export default function SuperAdminCandidatePool() {
       {/* Add Candidate Modal */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl w-full max-w-lg max-h-[92dvh] shadow-2xl border border-gray-200 overflow-hidden flex flex-col">
+          <div className={`bg-white rounded-2xl w-full ${batch ? "max-w-3xl" : "max-w-lg"} max-h-[92dvh] shadow-2xl border border-gray-200 overflow-hidden flex flex-col`}>
             <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between bg-white">
               <div>
-                <h2 className="text-base font-extrabold text-gray-900">Add Candidate to Pool</h2>
-                <p className="text-xs text-gray-500 mt-0.5">Upload a resume to autofill the form or enter details manually.</p>
+                <h2 className="text-base font-extrabold text-gray-900">{batch ? 'Review resumes' : 'Add Candidate to Pool'}</h2>
+                <p className="text-xs text-gray-500 mt-0.5">{batch ? 'Review each profile before saving. Duplicate emails and incomplete profiles are skipped.' : 'Upload one or more resumes, or enter details manually.'}</p>
               </div>
               <button
                 type="button"
@@ -1307,12 +1318,17 @@ export default function SuperAdminCandidatePool() {
               </button>
             </div>
 
+            {batch ? <ResumeBatch files={batch} token={token} candidates={candidates}
+              vendor={addForm.vendor_name} close={closeCandidate} saving={addSubmitting} setSaving={setAddSubmitting}
+              refresh={() => fetchPoolData(true).catch(() => {})} /> :
             <form onSubmit={handleAddSubmit} className="p-6 space-y-4 text-xs overflow-y-auto">
-              <div className="rounded-xl border border-dashed border-teal-300 bg-teal-50 p-4">
+              <div className="rounded-xl border border-dashed border-teal-300 bg-teal-50 p-4"
+                onDragOver={e => e.preventDefault()}
+                onDrop={e => { e.preventDefault(); chooseResumes(e.dataTransfer.files); }}>
                 <label className="block font-bold text-teal-900">
-                  Autofill from resume · PDF or DOCX up to 4 MB
-                  <input type="file" accept=".pdf,.docx" disabled={addSubmitting}
-                    onChange={e => { const file = e.target.files[0]; e.target.value = ''; if (file) previewResume(file); }}
+                  Drag and drop one or more resumes here · PDF or DOCX up to 4 MB each
+                  <input type="file" multiple accept=".pdf,.docx" disabled={addSubmitting}
+                    onChange={e => { chooseResumes(e.target.files); e.target.value = ''; }}
                     className="mt-2 block w-full text-transparent file:rounded-lg file:bg-teal-800 file:px-3 file:py-2 file:text-white" />
                 </label>
                 {addForm.resumeFile && <div className="mt-2 flex justify-between gap-2 text-teal-900">
@@ -1431,7 +1447,7 @@ export default function SuperAdminCandidatePool() {
                   {addSubmitting ? 'Adding...' : 'Add to Pool'}
                 </button>
               </div>
-            </form>
+            </form>}
           </div>
         </div>
       )}

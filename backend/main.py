@@ -3059,6 +3059,7 @@ async def add_superadmin_candidate(
     skills: str = Form(""),
     summary: str = Form(""),
     resume: UploadFile = File(None),
+    import_id: str = Form("", max_length=64),
     current_user: User = Depends(get_current_user),
 ) -> dict:
     """Allows Super Admin to directly add a candidate and their resume into the platform pool."""
@@ -3129,8 +3130,17 @@ async def add_superadmin_candidate(
         "updated_at": now_utc,
     }
 
+    # A retry after a lost response must not insert the same batch row twice.
+    from pymongo.errors import DuplicateKeyError
+    if import_id:
+        cand_doc["_id"] = f"resume-import:{current_user.id}:{import_id}"
     try:
         db["candidates"].insert_one(cand_doc)
+    except DuplicateKeyError:
+        existing = db["candidates"].find_one({"_id": cand_doc["_id"]}, {"id": 1}) if import_id else None
+        if not existing:
+            raise HTTPException(409, "Candidate already exists.")
+        cand_id = existing["id"]
     except Exception as err:
         raise HTTPException(status_code=500, detail=f"Database insert error: {err}")
 

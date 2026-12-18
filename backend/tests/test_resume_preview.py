@@ -51,3 +51,28 @@ def test_file_validation_and_permissions():
     assert api.post(URL, files={'resume': ('cv.docx', b'x')}).status_code == 422
     assert api.post(URL, files={'resume': ('cv.pdf', b'x'*4000001)}).status_code == 413
     assert client('Vendor').post(URL, files={'resume': ('cv.pdf', b'x')}).status_code == 403
+
+
+def test_batch_row_retry_creates_one_candidate(monkeypatch):
+    from importlib import import_module
+    import mongomock
+    import main
+
+    database = mongomock.MongoClient().db
+    monkeypatch.setattr(import_module('modules.shared.db'), 'db', database)
+    app = FastAPI()
+    app.post('/pool')(main.add_superadmin_candidate)
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(role='Super Admin', id='admin')
+    api = TestClient(app)
+    doc = Document()
+    doc.add_paragraph(TEXT)
+    buffer = BytesIO()
+    doc.save(buffer)
+    data = dict(name='Alex Thomas', email='alex@example.org', import_id='batch-row-1')
+    files = {'resume': ('alex.docx', buffer.getvalue())}
+    first = api.post('/pool', data=data, files=files)
+    retry = api.post('/pool', data=data, files=files)
+    assert first.status_code == retry.status_code == 200
+    assert first.json()['candidate_id'] == retry.json()['candidate_id']
+    assert database.candidates.count_documents({}) == 1
+    assert 'Alex Thomas' in database.candidates.find_one()['extracted_text']
