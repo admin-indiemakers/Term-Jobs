@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { API_BASE_URL } from '../api/client';
 
-export default function ResumePreviewModal({ token, filename, extractedText, candidateId, onClose }) {
+export default function ResumePreviewModal({ token, filename, extractedText, evidence, candidateId, onClose }) {
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState('');
+  const [showText, setShowText] = useState(Boolean(evidence?.length));
   const dialogRef = useRef(null);
   const closeRef = useRef(null);
 
@@ -26,11 +27,20 @@ export default function ResumePreviewModal({ token, filename, extractedText, can
         }
         const blob = await response.blob();
         if (controller.signal.aborted) return;
-        const isPdf = blob.type.split(';')[0] === 'application/pdf' || /\.pdf$/i.test(filename || '');
-        // Blob previews need the correct MIME type for the browser's inline PDF viewer.
-        objectUrl = URL.createObjectURL(isPdf && blob.type !== 'application/pdf'
-          ? new Blob([blob], { type: 'application/pdf' }) : blob);
-        setPreview({ url: objectUrl, isPdf });
+        const type = blob.type.split(';')[0];
+        const isWord = type.includes('word') || type === 'application/msword' || (!type && /\.docx?$/i.test(filename || ''));
+        const isPdf = !isWord && (type === 'application/pdf' || (!type && /\.pdf$/i.test(filename || '')));
+        objectUrl = URL.createObjectURL(blob);
+        let pages = [];
+        if (type === 'text/plain') pages = [{page: null, text: await blob.text()}];
+        if (candidateId && (!isPdf || evidence?.length) && !pages.length) {
+          const textResponse = await fetch(API_BASE_URL + path + '?view=text', {
+            headers: { Authorization: 'Bearer ' + token },
+            signal: controller.signal,
+          }).catch(() => null);
+          if (textResponse?.ok) pages = (await textResponse.json()).pages || [];
+        }
+        if (!controller.signal.aborted) setPreview({ url: objectUrl, isPdf, pages });
       } catch (err) {
         if (!controller.signal.aborted) setError(err.message);
       }
@@ -40,7 +50,7 @@ export default function ResumePreviewModal({ token, filename, extractedText, can
       controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [token, filename, candidateId]);
+  }, [token, filename, candidateId, evidence]);
 
   useEffect(() => {
     const previouslyFocused = document.activeElement;
@@ -78,13 +88,26 @@ export default function ResumePreviewModal({ token, filename, extractedText, can
           <button ref={closeRef} type="button" onClick={onClose} aria-label="Close resume preview"
             className="rounded-lg px-3 py-1.5 text-sm font-semibold text-neutral-700 hover:bg-neutral-100">Close</button>
         </div>
+        {preview?.isPdf && preview.pages.length > 0 && <div className="border-b p-3">
+          <button type="button" className="text-sm font-semibold text-teal-800" onClick={() => setShowText(!showText)}>
+            {showText ? 'View original PDF' : 'View highlighted text'}
+          </button>
+        </div>}
         <div className="min-h-0 flex-1 bg-neutral-100">
           {error ? <p role="alert" className="p-5 text-sm text-red-700">{error}</p>
             : !preview ? <p role="status" className="p-5 text-sm text-neutral-600">Loading resume…</p>
-            : preview.isPdf ? <iframe title="Uploaded resume" src={preview.url} className="h-full w-full border-0" />
+            : preview.isPdf && (!showText || !preview.pages.length) ? <iframe title="Uploaded resume" src={preview.url} className="h-full w-full border-0" />
             : <div className="h-full overflow-auto p-5">
-                <p className="mb-3 text-xs text-neutral-500">Text preview of the uploaded Word document</p>
-                {extractedText ? <pre className="whitespace-pre-wrap break-words rounded-xl bg-white p-5 text-sm text-neutral-800">{extractedText}</pre>
+                <p className="mb-3 text-xs text-neutral-500">{preview.isPdf ? "Extracted résumé text" : "Word document text preview"}</p>
+                {preview.pages.length ? preview.pages.map((page, index) => (
+                  <section key={index} className="mb-3 rounded-xl bg-white p-5 text-sm">
+                    {page.page && <h3 className="mb-2 font-semibold">Page {page.page}</h3>}
+                    {page.text.split('\n').map((line, n) => <div className="whitespace-pre-wrap break-words" key={n}>
+                      {evidence?.some(item => (item.page == null || item.page === page.page) && item.text && line.includes(item.text))
+                        ? <mark className="bg-teal-100">{line}</mark> : line}
+                    </div>)}
+                  </section>
+                )) : extractedText ? <pre className="whitespace-pre-wrap break-words rounded-xl bg-white p-5 text-sm text-neutral-800">{extractedText}</pre>
                   : <p className="text-sm text-neutral-700">A text preview is unavailable for this document. You can download the original file below.</p>}
               </div>}
         </div>

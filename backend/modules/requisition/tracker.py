@@ -38,6 +38,8 @@ class Job(BaseModel):
     source: str = ''
     contact: str = ''
     skills: str = ''
+    preferred_skills: str = ''
+    qualifications: str = ''
     salary: str = ''
     experience: str = ''
     location: str = ''

@@ -3051,6 +3051,7 @@ def get_superadmin_candidate_pool(
 
 @app.post("/api/superadmin/candidate-pool")
 async def add_superadmin_candidate(
+    background_tasks: BackgroundTasks,
     name: str = Form(...),
     email: str = Form(...),
     phone: str = Form(""),
@@ -3066,9 +3067,9 @@ async def add_superadmin_candidate(
     if current_user.role != "Super Admin":
         raise HTTPException(status_code=403, detail="Super Admin authorization required.")
 
-    import tempfile
     from datetime import datetime, timezone
-    from modules.resume_screener.pipeline.extractor import extract_text as _extract_text_new
+    from starlette.concurrency import run_in_threadpool
+    from modules.candidate.document_scan import scan_document
     from modules.shared.db import db
 
     pdf_base64 = None
@@ -3076,23 +3077,17 @@ async def add_superadmin_candidate(
     filename = "resume.pdf"
 
     if resume:
-        content = await resume.read()
+        content = await resume.read(4000001)
+        if len(content) > 4000000:
+            raise HTTPException(413, "Choose a resume up to 4 MB.")
         if content:
             filename = resume.filename or "resume.pdf"
-            file_type = "docx" if filename.lower().endswith(".docx") else "pdf"
             pdf_base64 = base64.b64encode(content).decode("utf-8")
-            with tempfile.NamedTemporaryFile(suffix=f".{file_type}", delete=False) as tmp:
-                tmp.write(content)
-                tmp_path = tmp.name
             try:
-                extracted_text = _extract_text_new(tmp_path, file_type)
-            except Exception as ex:
-                print(f"[SUPERADMIN CANDIDATE EXTRACT ERROR] {ex}")
-            finally:
-                try:
-                    os.remove(tmp_path)
-                except Exception:
-                    pass
+                scan = await run_in_threadpool(scan_document, content, filename, use_ocr=False)
+                extracted_text = scan['text']
+            except Exception:
+                pass
 
     cand_skills = [s.strip() for s in skills.split(",") if s.strip()]
     if not cand_skills and extracted_text:
@@ -3143,6 +3138,10 @@ async def add_superadmin_candidate(
         cand_id = existing["id"]
     except Exception as err:
         raise HTTPException(status_code=500, detail=f"Database insert error: {err}")
+
+    if pdf_base64:
+        from modules.candidate.scan_worker import scan_next
+        background_tasks.add_task(scan_next, db, 'candidates', candidate_id=cand_id)
 
     return {
         "status": "success",

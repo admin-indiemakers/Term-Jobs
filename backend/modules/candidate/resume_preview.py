@@ -1,26 +1,10 @@
 """Read an uploaded resume without creating a candidate or calling external services."""
 import re
-from io import BytesIO
-from zipfile import ZipFile
-
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
 
 from modules.requisition.superadmin_router import require_superadmin
 
 router = APIRouter(dependencies=[Depends(require_superadmin)])
-
-
-def read_resume(data, filename):
-    stream = BytesIO(data)
-    if filename.lower().endswith('.pdf'):
-        from pypdf import PdfReader
-        reader = PdfReader(stream)
-        return '\n'.join(page.extract_text() or '' for page in reader.pages[:12])
-    from modules.resume_screener.pipeline.extractor import extract_docx
-    with ZipFile(stream) as archive:
-        if sum(item.file_size for item in archive.infolist()) > 25000000:
-            raise ValueError('Document too large')
-    return extract_docx(stream)
 
 
 def resume_fields(text):
@@ -72,16 +56,43 @@ def resume_fields(text):
 
 @router.post('/api/superadmin/candidate-pool/preview')
 def preview(resume: UploadFile):
+    from .document_scan import scan_document
+
     filename = resume.filename or ''
-    if not filename.lower().endswith(('.pdf', '.docx')):
-        raise HTTPException(415, 'Choose a PDF or DOCX resume.')
+    if not filename.lower().endswith(('.pdf', '.docx', '.doc')):
+        raise HTTPException(415, 'Choose a PDF, DOCX or DOC resume.')
     data = resume.file.read(4000001)
     if len(data) > 4000000:
         raise HTTPException(413, 'Choose a resume under 4 MB.')
     try:
-        text = read_resume(data, filename)
+        text = scan_document(data, filename, use_ocr=False)['text']
+        if not text.strip():
+            text = scan_document(data, filename)['text']
     except Exception:
-        raise HTTPException(422, 'Cannot read this resume. Try an unlocked PDF or DOCX.') from None
+        raise HTTPException(422, 'Cannot read this resume. Try an unlocked PDF, DOCX or DOC.') from None
     if not text.strip():
         raise HTTPException(422, 'No text found. Try a text-based resume or enter details manually.')
     return resume_fields(text)
+
+
+@router.get('/api/superadmin/candidate-pool/scans')
+def scan_counts():
+    from modules.shared.db import db
+    from .scan_worker import COLLECTIONS, ORIGINAL, VERSION
+
+    counts = dict(pending=0, complete=0, partial=0, failed=0)
+    for name in COLLECTIONS:
+        collection = db[name]
+        counts['pending'] += collection.count_documents({**ORIGINAL, 'resume_scan.version': {'$ne': VERSION}})
+        for status in ('complete', 'partial', 'failed'):
+            counts[status] += collection.count_documents({
+                **ORIGINAL, 'resume_scan.version': VERSION, 'resume_scan.status': status,
+            })
+    return counts
+
+
+@router.post('/api/superadmin/candidate-pool/scans/next')
+def scan_pending_resume():
+    from modules.shared.db import db
+    from .scan_worker import COLLECTIONS, scan_next
+    return {'processed': any(scan_next(db, collection) for collection in COLLECTIONS)}

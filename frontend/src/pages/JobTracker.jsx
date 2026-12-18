@@ -53,7 +53,9 @@ const fields = [
   ["start_date", "Joining date", "date"],
   ["source", "Source"],
   ["contact", "Client contact"],
-  ["skills", "Skills"],
+  ["skills", "Must-have skills"],
+  ["preferred_skills", "Preferred skills"],
+  ["qualifications", "Qualifications"],
   ["salary", "Budget"],
   ["location", "Location"],
   ["work_mode", "Work mode", ["", "Remote", "Hybrid", "On-site"]],
@@ -124,7 +126,7 @@ function Suggestions({ job, token, shortlist, preview }) {
           : !available
             ? "Checking resumes…"
             : !available.length
-              ? "No additional strong resume matches. Check the saved title and skills, or search manually below."
+              ? "No additional strong résumé matches. Check the saved role requirements or scan pending résumés in Candidate Pool."
               : available.map((c) => (
                   <article
                     key={c.id}
@@ -139,11 +141,18 @@ function Suggestions({ job, token, shortlist, preview }) {
                       </span>
                     </div>
                     {c.title && <p>{c.title}</p>}
+                    {c.experience_years != null && <p>{c.experience_years} years relevant experience · {c.experience_source}</p>}
+                    {c.evidence?.length > 0 && <details className="mt-2">
+                      <summary className="cursor-pointer font-semibold">Résumé evidence</summary>
+                      <ul className="mt-1 list-disc pl-4">{c.evidence.map((item, index) => (
+                        <li key={index}>{item.page ? 'Page ' + item.page + ' · ' : ''}<mark className="bg-teal-100">{item.text}</mark></li>
+                      ))}</ul>
+                    </details>}
                     <p className="my-1 text-teal-800">
                       Matched · {c.matched.join(", ")}
                     </p>
                     {c.missing.length > 0 && (
-                      <p>Skills not found · {c.missing.join(", ")}</p>
+                      <p>Review · {c.missing.join(", ")}</p>
                     )}
                     <div className="mt-2 flex items-center gap-3">
                       <button
@@ -689,6 +698,7 @@ export default function JobTracker() {
           token={token}
           candidateId={preview.id}
           filename={preview.filename || preview.name + ".pdf"}
+          evidence={preview.evidence}
           onClose={() => setPreview(null)}
         />
       )}

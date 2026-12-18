@@ -51,11 +51,11 @@ export default function ResumeBatch({
     if (
       !file.size ||
       file.size > 4000000 ||
-      !/\.(pdf|docx)$/i.test(file.name)
+      !/\.(pdf|docx?)$/i.test(file.name)
     ) {
       patch(id, {
         state: "Invalid",
-        error: "Choose a non-empty PDF or DOCX up to 4 MB.",
+        error: "Choose a non-empty PDF, DOCX or DOC up to 4 MB.",
       });
       return;
     }

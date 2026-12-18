@@ -568,9 +568,35 @@ def list_bank_candidates(current_user: User = Depends(get_current_user)) -> list
     return results
 
 
+def resume_mime(data, filename):
+    from .document_scan import document_type
+    return {
+        'doc': 'application/msword',
+        'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    }.get(document_type(data, filename), 'application/pdf')
+
+
+def resume_text_preview(data, filename, row):
+    from .document_scan import scan_document
+    pages = (row.get('resume_scan') or {}).get('pages') or []
+    if not pages and data:
+        try:
+            pages = scan_document(data, filename, use_ocr=False)['pages']
+        except Exception:
+            pass
+    if not any(page['text'].strip() for page in pages):
+        text = row.get('extracted_text') or row.get('resume_text')
+        if text:
+            pages = [{'page': None, 'text': text}]
+    if not any(page['text'].strip() for page in pages):
+        raise HTTPException(422, 'Readable text is unavailable for this resume.')
+    from fastapi.responses import JSONResponse
+    return JSONResponse({'pages': pages}, headers={'Cache-Control': 'private, no-store'})
+
+
 @router.get("/bank/{candidate_id}/resume-pdf")
 @router.get('/manager/{candidate_id}/resume')
-def get_manager_candidate_resume(candidate_id: str, current_user: User = Depends(get_current_user)):
+def get_manager_candidate_resume(candidate_id: str, current_user: User = Depends(get_current_user), view: str = ""):
     """Original resume only, authorized through the manager's own requisition application."""
     from modules.shared.db import db
     if current_user.role not in ('Hiring Manager', 'Admin', 'HR', 'Director') or not current_user.tenant_id:
@@ -603,13 +629,13 @@ def get_manager_candidate_resume(candidate_id: str, current_user: User = Depends
 @router.get("/bank/{candidate_id}/resume")
 @router.get("/{candidate_id}/resume-pdf")
 @router.get("/{candidate_id}/resume")
-def get_candidate_resume(candidate_id: str, current_user: User = Depends(get_current_user)):
+def get_candidate_resume(candidate_id: str, current_user: User = Depends(get_current_user), view: str = ""):
     """Serve the resume PDF for a candidate directly from MongoDB (candidate_submissions or candidates bank)."""
     from fastapi.responses import Response
     from modules.shared.db import db
     from bson import ObjectId
     if current_user.role in ('Hiring Manager', 'Admin', 'HR', 'Director'):
-        return get_manager_candidate_resume(candidate_id, current_user)
+        return get_manager_candidate_resume(candidate_id, current_user, view)
 
     bank_scope = {} if current_user.role == 'Super Admin' else {'tenant_id': current_user.tenant_id, 'id': {'$in': []}}
     if current_user.role in ('Recruiter', 'Vendor') and current_user.tenant_id:
@@ -655,7 +681,9 @@ def get_candidate_resume(candidate_id: str, current_user: User = Depends(get_cur
         try:
             resume_bytes = base64.b64decode(doc["resume_pdf"])
             filename = doc.get("filename") or f"{doc.get('candidate_name', 'resume')}.pdf"
-            media_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document" if filename.lower().endswith(".docx") else "application/pdf"
+            media_type = resume_mime(resume_bytes, filename)
+            if view == 'text':
+                return resume_text_preview(resume_bytes, filename, doc)
             return Response(
                 content=resume_bytes,
                 media_type=media_type,
@@ -663,6 +691,8 @@ def get_candidate_resume(candidate_id: str, current_user: User = Depends(get_cur
                     "Content-Disposition": _resume_disposition(filename),
                 }
             )
+        except HTTPException:
+            raise
         except Exception as e:
             logger.error(f"Error decoding resume_pdf from DB for {candidate_id}: {e}")
 
@@ -674,11 +704,17 @@ def get_candidate_resume(candidate_id: str, current_user: User = Depends(get_cur
                 continue
             path = os.path.join(directory, fname)
             if os.path.exists(path):
+                if view == 'text':
+                    with open(path, 'rb') as original:
+                        return resume_text_preview(original.read(), fname, doc)
                 return FileResponse(
                     path,
-                    media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document" if fname.lower().endswith(".docx") else "application/pdf",
+                    media_type=resume_mime(b"", fname),
                     filename=fname,
                 )
+
+    if view == "text":
+        return resume_text_preview(None, "", doc or {})
 
     # 5. Dynamic PDF generation fallback from profile data
     if doc:
@@ -1050,6 +1086,8 @@ async def upload_bank_candidates(
                         existing.summary = item["summary"]
                         existing.vendor_company_name = final_vendor
                         existing.extracted_text = item["extracted_text"]
+                        if existing.resume_pdf != item["resume_pdf"]:
+                            existing.resume_scan = {}
                         existing.resume_pdf = item["resume_pdf"]
                         existing.details = item["details"]
                         existing.updated_at = datetime.now(timezone.utc)
@@ -1839,7 +1877,8 @@ def shortlist_candidate(
                 existing_sub.recommendation = recommendation
             if summary:
                 existing_sub.summary = summary
-            if resume_pdf_data:
+            if resume_pdf_data and existing_sub.resume_pdf != resume_pdf_data:
+                existing_sub.resume_scan = {}
                 existing_sub.resume_pdf = resume_pdf_data
             if current_user.tenant_id and not existing_sub.tenant_id:
                 existing_sub.tenant_id = current_user.tenant_id

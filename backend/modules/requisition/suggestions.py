@@ -1,6 +1,8 @@
 """Rank role-specific evidence without exposing raw resume text."""
 import re
 
+from .accounting_match import evaluate_accounting, is_accounting_job
+
 STOP = set("""
 a an and are as at be by can for from has have in is it of on or our the to we will with you your
 about ability responsibilities qualifications skills skill experience years year required preferred
@@ -20,6 +22,7 @@ def tokens(text):
 
 
 def suggestions(database, job):
+    accounting = is_accounting_job(job)
     title = set(tokens(job['title']))
     # Keep occupational words for role evidence, even when too generic to score.
     occupations = set(re.findall(r'\b(?:developer|engineer|specialist|manager|lead)\b', job['title'].lower()))
@@ -37,7 +40,7 @@ def suggestions(database, job):
     ranked = {}
     fields = dict(id=1, candidate_id=1, candidate_name=1, candidate_email=1,
                   candidate_title=1, extracted_text=1, resume_text=1,
-                  filename=1)
+                  filename=1, **{'resume_scan.pages': 1})
     for collection in ('candidates', 'candidate_submissions'):
         for row in database[collection].find({'is_deleted': {'$ne': True}}, fields):
             cid = str(row.get('id') or row['_id'])
@@ -45,8 +48,19 @@ def suggestions(database, job):
             if cid in linked or row.get('candidate_id') in linked:
                 excluded.add(key)
                 continue
-            resume = (row.get('extracted_text') or row.get('resume_text') or '').strip()
+            scanned = (row.get('resume_scan') or {}).get('pages') or []
+            readable = [page for page in scanned if page['text'].strip()]
+            resume = ('\n'.join(page['text'] for page in readable) or row.get('extracted_text') or row.get('resume_text') or '').strip()
             if not resume:
+                continue
+            if accounting:
+                match = evaluate_accounting(job, readable or [{'page': None, 'text': resume}])
+                if match:
+                    rank = (match.pop('score'), match['hits'], match['role_hit'])
+                    if key not in ranked or rank > ranked[key][0]:
+                        ranked[key] = (rank, dict(id=cid, name=row.get('candidate_name') or 'Unnamed candidate',
+                                                  title=row.get('candidate_title') or '', filename=row.get('filename'),
+                                                  resume=True, **match))
                 continue
             resume = '\n'.join(line for line in resume.splitlines()
                                if not re.search(r'\b(?:no experience|not familiar|never used)\b', line, re.I))
@@ -85,7 +99,11 @@ def suggestions(database, job):
                     title=row.get('candidate_title') or '', filename=row.get('filename'),
                     resume=True, role_hit=role_hit, skill_count=len(skills), hits=len(skill_hits),
                     matched=sorted(matched, key=lambda t: (-weights[t], t))[:8],
-                    missing=sorted(skills - matched)[:8]))
+                    missing=sorted(skills - matched)[:8],
+                    evidence=[dict(page=page['page'], text=line[:320])
+                              for page in (readable or [{'page': None, 'text': resume}])
+                              for line in page['text'].splitlines()
+                              if (skills | title).intersection(tokens(line))][:6]))
     return [item for _, item in sorted(
         (value for key, value in ranked.items() if key not in excluded),
         key=lambda pair: pair[0], reverse=True)]

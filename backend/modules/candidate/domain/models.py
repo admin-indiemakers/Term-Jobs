@@ -57,6 +57,7 @@ class CandidateSubmission(Model):
     missing_skills = Column("missing_skills")
     hiring_manager_notes = Column("hiring_manager_notes")
     resume_pdf = Column("resume_pdf")
+    resume_scan = Column("resume_scan")
     created_at = Column("created_at")
     updated_at = Column("updated_at")
 
@@ -95,6 +96,7 @@ class Candidate(Model):
     details = Column("details")
     tenant_id = Column("tenant_id")
     resume_pdf = Column("resume_pdf")
+    resume_scan = Column("resume_scan")
     created_at = Column("created_at")
     updated_at = Column("updated_at")
 

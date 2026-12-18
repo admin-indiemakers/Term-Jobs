@@ -1,3 +1,4 @@
+import ResumePreviewModal from '../components/ResumePreviewModal';
 import ResumeBatch from '../components/admin/ResumeBatch';
 import CandidateApplicationActions from '../components/admin/CandidateApplicationActions';
 import AdminPageHeader, { AdminMetric } from '../components/admin/AdminPageHeader';
@@ -112,9 +113,6 @@ export default function SuperAdminCandidatePool() {
   const [deleteCandidateTarget, setDeleteCandidateTarget] = useState(null);
 
   // Resume PDF preview state
-  const [pdfBlobUrl, setPdfBlobUrl] = useState(null);
-  const [pdfLoading, setPdfLoading] = useState(false);
-  const [pdfError, setPdfError] = useState('');
 
   // Add Candidate Form
   const [addForm, setAddForm] = useState(emptyCandidate);
@@ -154,14 +152,6 @@ export default function SuperAdminCandidatePool() {
     fetchPoolData().catch(() => {});
   }, [token]);
 
-  // Clean up PDF blob URL when modal closes
-  useEffect(() => {
-    if (!selectedCandidateForModal && pdfBlobUrl) {
-      URL.revokeObjectURL(pdfBlobUrl);
-      setPdfBlobUrl(null);
-    }
-  }, [selectedCandidateForModal]);
-
   // Auto-dismiss success notification
   useEffect(() => {
     if (success) {
@@ -170,43 +160,7 @@ export default function SuperAdminCandidatePool() {
     }
   }, [success]);
 
-  // Handle viewing resume in modal
-  const handleViewResume = async (cand) => {
-    setSelectedCandidateForModal(cand);
-    setPdfLoading(false);
-    setPdfError('');
-    if (pdfBlobUrl) {
-      URL.revokeObjectURL(pdfBlobUrl);
-      setPdfBlobUrl(null);
-    }
-
-    if (cand.filename?.toLowerCase().endsWith('.docx')) {
-      setPdfError('DOCX files cannot be previewed here. Use Download to open the original file.');
-      return;
-    }
-
-    setPdfLoading(true);
-
-    try {
-      const res = await fetch(`${API_BASE_URL}/api/candidates/${encodeURIComponent(cand.id)}/resume`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      if (!res.ok) {
-        throw new Error(`Unable to fetch resume (${res.status})`);
-      }
-
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      setPdfBlobUrl(url);
-    } catch (err) {
-      setPdfError(err.message || 'Error loading PDF resume preview');
-    } finally {
-      setPdfLoading(false);
-    }
-  };
+  const handleViewResume = setSelectedCandidateForModal;
 
   // Handle direct resume download
   const handleDownloadResume = async (cand) => {
@@ -228,7 +182,7 @@ export default function SuperAdminCandidatePool() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      const extension = cand.filename?.toLowerCase().endsWith('.docx') ? 'docx' : 'pdf';
+      const extension = cand.filename?.match(/\.(docx?|pdf)$/i)?.[1] || 'pdf';
       a.download = `${(cand.candidate_name || 'Candidate').replace(/[^a-z0-9_-]+/gi, '_')}_Resume.${extension}`;
       document.body.appendChild(a);
       a.click();
@@ -259,6 +213,29 @@ export default function SuperAdminCandidatePool() {
   };
 
   const [batch, setBatch] = useState(null);
+  const [scanning, setScanning] = useState(false);
+  const [scanMessage, setScanMessage] = useState('');
+  async function scanPendingResumes() {
+    setScanning(true);
+    const endpoint = '/api/superadmin/candidate-pool/scans';
+    try {
+      let count = 0;
+      setScanMessage('Checking for résumés to scan…');
+      while ((await request(endpoint + '/next', {method: 'POST', token, timeout: 120000})).processed) {
+        count++;
+        setScanMessage(count + ' documents processed…');
+      }
+      const status = await request(endpoint, {token, noCache: true});
+      setScanMessage(
+        status.complete + ' complete · ' + status.partial + ' partial · ' +
+        status.failed + ' failed · ' + status.pending + ' pending',
+      );
+    } catch (error) {
+      setScanMessage(error.message + ' You can continue scanning later.');
+    } finally {
+      setScanning(false);
+    }
+  }
   const picker = useRef(null);
   const [dragging, setDragging] = useState(false);
   const [dropNotice, setDropNotice] = useState('');
@@ -272,7 +249,7 @@ export default function SuperAdminCandidatePool() {
     setShowAddModal(true);
     setAddError('');
     if (!files.length) {
-      setAddError('No files received. Select PDF or DOCX files using Choose files.');
+      setAddError('No files received. Select PDF, DOCX or DOC files using Choose files.');
       return;
     }
     if (files.length === 1) return previewResume(files[0]);
@@ -337,8 +314,8 @@ export default function SuperAdminCandidatePool() {
     const base = addForm.resumeFile ? { ...emptyCandidate, vendor_name: addForm.vendor_name } : addForm;
     setAddForm({ ...base, resumeFile: null });
     if (!file) return;
-    if (!/\.(pdf|docx)$/i.test(file.name) || file.size > 4000000 || !file.size) {
-      setAddError('Choose a non-empty PDF or DOCX up to 4 MB.');
+    if (!/\.(pdf|docx?)$/i.test(file.name) || file.size > 4000000 || !file.size) {
+      setAddError('Choose a non-empty PDF, DOCX or DOC up to 4 MB.');
       return;
     }
     setAddForm({ ...base, resumeFile: file });
@@ -501,11 +478,11 @@ export default function SuperAdminCandidatePool() {
 
   return (
     <div className="admin-page text-left" style={{ fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif" }}>
-      <AdminPageHeader title="Candidate pool" section="Hiring" description="Drop 50+ resumes anywhere on this page or choose files. PDF or DOCX, up to 4 MB each.">
+      <AdminPageHeader title="Candidate pool" section="Hiring" description="Drop 50+ resumes anywhere on this page or choose files. PDF, DOCX or DOC, up to 4 MB each.">
         {/* Top Right Actions: Notification Bell, Refresh, Export CSV, + Add Candidate & Sign out */}
         <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 flex-wrap">
           <NotificationBell />
-          <input ref={picker} type="file" multiple accept=".pdf,.docx" className="hidden"
+          <input ref={picker} type="file" multiple accept=".pdf,.docx,.doc" className="hidden"
             aria-label="Choose resumes for bulk upload"
             onChange={e => { if (e.target.files.length) chooseResumes(Array.from(e.target.files)); e.target.value = ''; }} />
           <button type="button" onClick={() => picker.current.click()}
@@ -553,6 +530,16 @@ export default function SuperAdminCandidatePool() {
           </button>
         </div>
       </AdminPageHeader>
+      <section className="admin-panel flex flex-wrap items-center justify-between gap-3" aria-label="Résumé scanning">
+        <div>
+          <h2 className="text-sm font-semibold">Résumé scanning</h2>
+          <p className="text-xs text-slate-600" role="status">{scanMessage || 'Scan stored documents for candidate matching, including scanned pages.'}</p>
+        </div>
+        <button type="button" disabled={scanning} onClick={scanPendingResumes}
+          className="rounded-xl border border-teal-700 px-3 py-2 text-xs font-semibold text-teal-800 disabled:opacity-50">
+          {scanning ? 'Scanning…' : 'Scan pending résumés'}
+        </button>
+      </section>
 
       <section aria-label="Candidate pool metrics" className="admin-metrics" aria-busy={loading}>
         <AdminMetric label="Total candidates" value={loading ? null : stats.total} icon={Users} detail="All registered talent" />
@@ -1060,93 +1047,8 @@ export default function SuperAdminCandidatePool() {
 
       {/* Resume PDF Viewer Modal */}
       {selectedCandidateForModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl w-full max-w-4xl h-[90vh] flex flex-col shadow-2xl overflow-hidden border border-gray-200">
-            {/* Modal Header */}
-            <div className="px-5 py-4 border-b border-gray-200 flex items-center justify-between bg-white shrink-0">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-black text-white font-extrabold flex items-center justify-center">
-                  <FileText size={18} />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-base font-extrabold text-gray-900">
-                      {selectedCandidateForModal.candidate_name}&apos;s Resume
-                    </h2>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      Verified
-                    </span>
-                  </div>
-                  <div className="text-xs text-gray-500 mt-0.5 flex items-center gap-2">
-                    <span>{selectedCandidateForModal.candidate_title || 'Candidate'}</span>
-                    <span>•</span>
-                    <span>{selectedCandidateForModal.vendor_name}</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleDownloadResume(selectedCandidateForModal)}
-                  className="px-3 py-1.5 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-gray-800 text-xs font-bold shadow-2xs transition-colors flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Download size={13} />
-                  Download
-                </button>
-                {pdfBlobUrl && (
-                  <a
-                    href={pdfBlobUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="px-3 py-1.5 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-gray-800 text-xs font-bold shadow-2xs transition-colors flex items-center gap-1.5"
-                  >
-                    <ExternalLink size={13} />
-                    New Tab
-                  </a>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setSelectedCandidateForModal(null)}
-                  className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500 hover:text-black transition-colors cursor-pointer"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-            </div>
-
-            {/* Modal Body: PDF Viewer */}
-            <div className="flex-1 min-h-0 bg-gray-100 relative">
-              {pdfLoading && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-white/90 z-10">
-                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-black"></div>
-                  <div className="text-xs font-bold text-gray-700">Loading resume PDF...</div>
-                </div>
-              )}
-
-              {pdfError ? (
-                <div className="p-8 text-center text-red-600 space-y-2">
-                  <AlertCircle size={32} className="mx-auto" />
-                  <div className="font-bold text-sm">Failed to display resume preview</div>
-                  <div className="text-xs text-gray-500">{pdfError}</div>
-                  <button
-                    type="button"
-                    onClick={() => handleDownloadResume(selectedCandidateForModal)}
-                    className="mt-3 px-4 py-2 rounded-xl bg-black text-white text-xs font-bold"
-                  >
-                    Try Direct Download
-                  </button>
-                </div>
-              ) : pdfBlobUrl ? (
-                <iframe
-                  src={`${pdfBlobUrl}#toolbar=1&navpanes=0`}
-                  title="Candidate Resume"
-                  className="w-full h-full border-0"
-                />
-              ) : null}
-            </div>
-          </div>
-        </div>
+        <ResumePreviewModal token={token} filename={selectedCandidateForModal.filename}
+          candidateId={selectedCandidateForModal.id} onClose={() => setSelectedCandidateForModal(null)} />
       )}
 
       {/* Candidate Inspector Slide-Over / Modal */}
@@ -1362,7 +1264,7 @@ export default function SuperAdminCandidatePool() {
       {dragging && <div className="fixed inset-0 z-[9999] pointer-events-none flex items-center justify-center bg-slate-950/50">
         <div className="rounded-2xl border-2 border-dashed border-teal-600 bg-white p-10 text-center text-teal-900 shadow-xl">
           <strong className="block text-xl">{batch || addSubmitting ? 'Finish this import first' : 'Drop resumes to review'}</strong>
-          PDF or DOCX · 4 MB per file
+          PDF, DOCX or DOC · 4 MB per file
         </div>
       </div>}
       {/* Add Candidate Modal */}
@@ -1390,8 +1292,8 @@ export default function SuperAdminCandidatePool() {
             <form onSubmit={handleAddSubmit} className="p-6 space-y-4 text-xs overflow-y-auto">
               <div className="rounded-xl border border-dashed border-teal-300 bg-teal-50 p-4">
                 <label className="block font-bold text-teal-900">
-                  Drag and drop one or more resumes here · PDF or DOCX up to 4 MB each
-                  <input type="file" multiple accept=".pdf,.docx" disabled={addSubmitting}
+                  Drag and drop one or more resumes here · PDF, DOCX or DOC up to 4 MB each
+                  <input type="file" multiple accept=".pdf,.docx,.doc" disabled={addSubmitting}
                     onChange={e => { chooseResumes(e.target.files); e.target.value = ''; }}
                     className="mt-2 block w-full text-transparent file:rounded-lg file:bg-teal-800 file:px-3 file:py-2 file:text-white" />
                 </label>
