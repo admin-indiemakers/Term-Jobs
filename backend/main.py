@@ -391,6 +391,8 @@ from modules.requisition.superadmin_router import router as superadmin_requisiti
 app.include_router(superadmin_requisitions_router)
 from modules.requisition.tracker import router as tracker_router
 app.include_router(tracker_router)
+from modules.candidate.resume_preview import router as resume_preview_router
+app.include_router(resume_preview_router)
 app.include_router(public_views_router)
 app.include_router(company_admin_agent_router)
 app.include_router(hiring_manager_agent_router)

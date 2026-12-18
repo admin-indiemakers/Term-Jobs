@@ -109,3 +109,12 @@ def save(job, user, old=None):
     if not result.matched_count:
         raise HTTPException(409, 'Another edit was saved. Refresh the board and try again.')
     return db.tracker_jobs.find_one({'_id': old['_id']}, {'_id': 0})
+
+
+@router.get('/{job_id}/suggestions')
+def job_suggestions(job_id: str):
+    from .suggestions import suggestions
+    job = db.tracker_jobs.find_one({'_id': job_id})
+    if not job:
+        raise HTTPException(404, 'Job unavailable')
+    return suggestions(db, job)

@@ -28,6 +28,17 @@ import {
 } from 'lucide-react';
 import { validatePhone } from '../utils/phoneValidation';
 
+const emptyCandidate = {
+    name: '',
+    email: '',
+    phone: '',
+    title: '',
+    vendor_name: 'Direct Applicant',
+    skills: '',
+    summary: '',
+    resumeFile: null,
+  };
+
 const getSkillsArray = (skills) => {
   if (Array.isArray(skills)) {
     return skills
@@ -105,16 +116,10 @@ export default function SuperAdminCandidatePool() {
   const [pdfError, setPdfError] = useState('');
 
   // Add Candidate Form
-  const [addForm, setAddForm] = useState({
-    name: '',
-    email: '',
-    phone: '',
-    title: '',
-    vendor_name: 'Direct Applicant',
-    skills: '',
-    summary: '',
-    resumeFile: null,
-  });
+  const [addForm, setAddForm] = useState(emptyCandidate);
+  const [reading, setReading] = useState(false);
+  const [previewMessage, setPreviewMessage] = useState('');
+  const uploadSequence = useRef(0);
   const [addSubmitting, setAddSubmitting] = useState(false);
   const [addError, setAddError] = useState('');
 
@@ -252,9 +257,55 @@ export default function SuperAdminCandidatePool() {
     }
   };
 
+  function closeCandidate() {
+    uploadSequence.current++;
+    setReading(false);
+    setPreviewMessage('');
+    setShowAddModal(false);
+    setAddForm(emptyCandidate);
+  }
+
+  async function previewResume(file) {
+    const sequence = ++uploadSequence.current;
+    setAddError('');
+    setPreviewMessage('');
+    setReading(false);
+    // A replacement must never inherit the previous applicant's details.
+    const base = addForm.resumeFile ? { ...emptyCandidate, vendor_name: addForm.vendor_name } : addForm;
+    setAddForm({ ...base, resumeFile: null });
+    if (!file) return;
+    if (!/\.(pdf|docx)$/i.test(file.name) || file.size > 4000000 || !file.size) {
+      setAddError('Choose a non-empty PDF or DOCX up to 4 MB.');
+      return;
+    }
+    setAddForm({ ...base, resumeFile: file });
+    setReading(true);
+    const body = new FormData();
+    body.append('resume', file);
+    try {
+      const profile = await request('/api/superadmin/candidate-pool/preview', {
+        method: 'POST', token, body, timeout: 30000,
+      });
+      if (sequence !== uploadSequence.current) return;
+      setAddForm(current => {
+        const next = { ...current };
+        for (const field of ['name', 'email', 'phone', 'title', 'skills', 'summary']) {
+          if (!current[field].trim() && profile[field]) next[field] = profile[field];
+        }
+        return next;
+      });
+      setPreviewMessage('Review the extracted details and fill in any missing fields before saving.');
+    } catch (err) {
+      if (sequence === uploadSequence.current) setAddError(err.message || 'Could not extract details. Enter them manually.');
+    } finally {
+      if (sequence === uploadSequence.current) setReading(false);
+    }
+  }
+
   // Handle manual addition
   const handleAddSubmit = async (e) => {
     e.preventDefault();
+    if (reading || addSubmitting) return;
     if (!addForm.name || !addForm.email) {
       setAddError('Name and email are required.');
       return;
@@ -295,17 +346,7 @@ export default function SuperAdminCandidatePool() {
       setSelectedSkill('all');
       await fetchPoolData(true).catch(() => {});
       setSuccess('Candidate successfully added to the pool!');
-      setShowAddModal(false);
-      setAddForm({
-        name: '',
-        email: '',
-        phone: '',
-        title: '',
-        vendor_name: 'Direct Applicant',
-        skills: '',
-        summary: '',
-        resumeFile: null,
-      });
+      closeCandidate();
     } catch (err) {
       setAddError(err.message || 'Failed to add candidate. Please try again.');
     } finally {
@@ -1251,15 +1292,15 @@ export default function SuperAdminCandidatePool() {
       {/* Add Candidate Modal */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl border border-gray-200 overflow-hidden flex flex-col">
+          <div className="bg-white rounded-2xl w-full max-w-lg max-h-[92dvh] shadow-2xl border border-gray-200 overflow-hidden flex flex-col">
             <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between bg-white">
               <div>
                 <h2 className="text-base font-extrabold text-gray-900">Add Candidate to Pool</h2>
-                <p className="text-xs text-gray-500 mt-0.5">Provision candidate profile and upload resume</p>
+                <p className="text-xs text-gray-500 mt-0.5">Upload a resume to autofill the form or enter details manually.</p>
               </div>
               <button
                 type="button"
-                onClick={() => setShowAddModal(false)}
+                disabled={addSubmitting} onClick={closeCandidate}
                 className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500"
               >
                 <X size={16} />
@@ -1267,6 +1308,19 @@ export default function SuperAdminCandidatePool() {
             </div>
 
             <form onSubmit={handleAddSubmit} className="p-6 space-y-4 text-xs overflow-y-auto">
+              <div className="rounded-xl border border-dashed border-teal-300 bg-teal-50 p-4">
+                <label className="block font-bold text-teal-900">
+                  Autofill from resume · PDF or DOCX up to 4 MB
+                  <input type="file" accept=".pdf,.docx" disabled={addSubmitting}
+                    onChange={e => { const file = e.target.files[0]; e.target.value = ''; if (file) previewResume(file); }}
+                    className="mt-2 block w-full text-transparent file:rounded-lg file:bg-teal-800 file:px-3 file:py-2 file:text-white" />
+                </label>
+                {addForm.resumeFile && <div className="mt-2 flex justify-between gap-2 text-teal-900">
+                  <span className="truncate">{addForm.resumeFile.name}</span>
+                  <button type="button" disabled={addSubmitting} onClick={() => previewResume(null)}>Clear profile</button>
+                </div>}
+                <p role="status" className="mt-1 text-teal-800">{reading ? 'Reading resume…' : previewMessage}</p>
+              </div>
               <p className="text-gray-500">Fields marked <span className="font-bold text-red-600">*</span> are required.</p>
               {addError && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">{addError}</div>}
               <div>
@@ -1348,15 +1402,7 @@ export default function SuperAdminCandidatePool() {
                 />
               </div>
 
-              <div>
-                <label className="block text-gray-700 font-bold mb-1">Resume File (PDF / DOCX) <span className="font-normal text-gray-500">(optional)</span></label>
-                <input
-                  type="file"
-                  accept=".pdf,.docx"
-                  onChange={(e) => setAddForm({ ...addForm, resumeFile: e.target.files[0] })}
-                  className="w-full px-3.5 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-900 file:mr-3 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-black file:text-white"
-                />
-              </div>
+
 
               <div>
                 <label className="block text-gray-700 font-bold mb-1">Professional Summary <span className="font-normal text-gray-500">(optional)</span></label>
@@ -1372,14 +1418,14 @@ export default function SuperAdminCandidatePool() {
               <div className="pt-3 border-t border-gray-200 flex items-center justify-end gap-2.5">
                 <button
                   type="button"
-                  onClick={() => setShowAddModal(false)}
+                  disabled={addSubmitting} onClick={closeCandidate}
                   className="px-4 py-2.5 rounded-xl border border-gray-200 text-gray-700 font-bold hover:bg-gray-50 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={addSubmitting}
+                  disabled={addSubmitting || reading}
                   className="px-5 py-2.5 rounded-xl bg-black hover:bg-gray-900 text-white font-bold shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
                 >
                   {addSubmitting ? 'Adding...' : 'Add to Pool'}

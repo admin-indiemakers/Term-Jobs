@@ -28,15 +28,15 @@ const stages = [
   "Closed",
 ];
 const colors = [
-  "#4683cc",
-  "#9262cd",
-  "#df9234",
+  "#253b53",
+  "#456079",
+  "#287478",
   "#0d9488",
-  "#6366f1",
-  "#bc6196",
-  "#16a34a",
-  "#64748b",
-  "#be4550",
+  "#117b76",
+  "#165d62",
+  "#0f766e",
+  "#657489",
+  "#34495e",
 ];
 const priorities = ["Urgent", "High", "Medium", "Low"];
 const feasibility = ["Pending", "Yes", "Maybe", "No"];
@@ -87,6 +87,89 @@ const options = (list) =>
     </option>
   ));
 
+function Suggestions({ job, token, shortlist, preview }) {
+  const [rows, setRows] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    request(api + "/" + job.id + "/suggestions", {
+      token,
+      noCache: true,
+      timeout: 30000,
+    })
+      .then((data) => {
+        if (!cancelled) setRows(data);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [job.id, token]);
+
+  const available = rows?.filter(
+    (row) => !job.candidates.some((c) => c.id === row.id),
+  );
+  return (
+    <section className="mb-5 rounded-xl border border-[#dfe5ec] bg-[#f5f7fa] p-3">
+      <h3 className="font-semibold text-[#122033]">Candidate assistant</h3>
+      <p className="my-1 text-xs text-[#456079]">
+        Ranked by evidence in resumes for the saved role. Confirm experience and
+        availability before contacting candidates.
+      </p>
+      <div className="max-h-64 overflow-y-auto" aria-live="polite">
+        {failed
+          ? "Could not load suggestions. Reopen this job to retry."
+          : !available
+            ? "Checking resumes…"
+            : !available.length
+              ? "No additional strong resume matches. Check the saved title and skills, or search manually below."
+              : available.map((c) => (
+                  <article
+                    key={c.id}
+                    className="mt-2 rounded-lg border border-[#e1e7ee] bg-white p-3 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <strong className="text-sm">{c.name}</strong>
+                      <span className="text-slate-600">
+                        {c.skill_count
+                          ? c.hits + " / " + c.skill_count + " skill terms"
+                          : "Role terms found"}
+                      </span>
+                    </div>
+                    {c.title && <p>{c.title}</p>}
+                    <p className="my-1 text-teal-800">
+                      Matched · {c.matched.join(", ")}
+                    </p>
+                    {c.missing.length > 0 && (
+                      <p>Skills not found · {c.missing.join(", ")}</p>
+                    )}
+                    <div className="mt-2 flex items-center gap-3">
+                      <button
+                        type="button"
+                        className="rounded-lg bg-teal-700 px-3 py-1.5 font-semibold text-white"
+                        onClick={() => shortlist(c)}
+                      >
+                        + Shortlist
+                      </button>
+                      {(c.resume || c.filename) && (
+                        <button
+                          type="button"
+                          className="font-semibold text-teal-800"
+                          onClick={() => preview(c)}
+                        >
+                          View resume
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                ))}
+      </div>
+    </section>
+  );
+}
+
 export default function JobTracker() {
   const { token } = useAuth();
   const [jobs, setJobs] = useState([]),
@@ -113,15 +196,16 @@ export default function JobTracker() {
   useEffect(() => {
     load();
   }, [load]);
+  const manualSearch = search.trim().length >= 2;
   useEffect(() => {
-    if (tab !== "Candidates" || pool) return;
+    if (!job?.id || tab !== "Candidates" || !manualSearch || pool) return;
     request("/api/superadmin/candidate-pool", { token, noCache: true })
       .then((r) => setPool(r.candidates))
       .catch((e) => setError(e.message));
-  }, [tab, token, pool]);
+  }, [tab, token, pool, job?.id, manualSearch]);
   function open(row) {
     setJob(row);
-    setTab("Overview");
+    setTab(row?.id ? "Candidates" : "Overview");
     setSearch("");
     setError("");
   }
@@ -172,7 +256,7 @@ export default function JobTracker() {
         [c.candidate_name, c.candidate_email, c.skills]
           .join(" ")
           .toLowerCase()
-          .includes(search.toLowerCase()),
+          .includes(search.trim().toLowerCase()),
     )
     .slice(0, 20);
   const warning = error && (
@@ -259,7 +343,7 @@ export default function JobTracker() {
             <section
               key={stage}
               style={{ borderTop: "3px solid " + colors[i] }}
-              className="w-72 shrink-0 rounded-xl bg-slate-100 p-3 min-h-80"
+              className="w-72 shrink-0 rounded-xl bg-[#edf2f6] p-3 min-h-80"
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
                 e.preventDefault();
@@ -269,9 +353,9 @@ export default function JobTracker() {
                 if (row && row.stage !== stage) save({ ...row, stage });
               }}
             >
-              <h2 className="mb-4 flex justify-between px-1 text-sm font-semibold">
+              <h2 className="mb-4 flex items-center justify-between px-1 text-sm font-semibold text-[#172536]">
                 {stage}
-                <span className="rounded-full bg-white px-2">
+                <span className="rounded-full bg-[#253b53] px-2 py-0.5 text-xs text-white">
                   {rows.length}
                 </span>
               </h2>
@@ -289,7 +373,7 @@ export default function JobTracker() {
                     e.dataTransfer.setData("text/plain", j.id)
                   }
                   onClick={() => open(j)}
-                  className="mb-3 block w-full cursor-grab rounded-xl border border-slate-200 bg-white p-4 text-left text-xs text-slate-600 shadow-sm hover:border-teal-500"
+                  className="mb-3 block w-full cursor-grab rounded-xl border border-[#dfe5ec] bg-white p-4 text-left text-xs text-[#456079] shadow-sm hover:border-teal-600"
                 >
                   <span className="flex items-center justify-between">
                     <GripVertical size={14} />
@@ -304,7 +388,7 @@ export default function JobTracker() {
                       {j.priority}
                     </b>
                   </span>
-                  <strong className="mt-3 block break-words text-base text-slate-900">
+                  <strong className="mt-3 block break-words text-base text-[#122033]">
                     {j.title}
                   </strong>
                   {j.company_name}
@@ -352,7 +436,7 @@ export default function JobTracker() {
             className="flex h-full w-full max-w-2xl flex-col gap-4 bg-white p-5 shadow-xl"
           >
             <header className="flex justify-between font-bold">
-              {job.id ? code(job) : "New job"}
+              {job.id ? job.title + " · " + code(job) : "New job"}
               <button
                 type="button"
                 disabled={busy}
@@ -363,7 +447,10 @@ export default function JobTracker() {
               </button>
             </header>
             <div className="flex gap-3 overflow-auto">
-              {["Overview", "Candidates", "Notes", "Activity"].map((t) => (
+              {(job.id
+                ? ["Overview", "Candidates", "Notes", "Activity"]
+                : ["Overview", "Notes"]
+              ).map((t) => (
                 <button
                   type="button"
                   key={t}
@@ -377,6 +464,22 @@ export default function JobTracker() {
               ))}
             </div>
             <div className="flex-1 overflow-y-auto text-sm">
+              {job.id && tab === "Candidates" && (
+                <div>
+                  <Suggestions
+                    key={job.id}
+                    job={job}
+                    token={token}
+                    preview={setPreview}
+                    shortlist={(c) =>
+                      change("candidates", [
+                        ...job.candidates,
+                        { id: c.id, name: c.name, status: "Shortlisted" },
+                      ])
+                    }
+                  />
+                </div>
+              )}
               {tab === "Overview" && (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {fields.map(([key, label, type]) => {
@@ -496,36 +599,38 @@ export default function JobTracker() {
                   })}
                   <input
                     className={input + " w-full"}
-                    placeholder="Find a candidate by name, email or skill"
+                    placeholder="Manual search · type at least two characters"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                   />
-                  {!pool
-                    ? "Loading candidates…"
-                    : !matches.length
-                      ? "No matching candidates"
-                      : matches.map((c) => (
-                          <button
-                            type="button"
-                            className="block w-full border-b py-3 text-left"
-                            key={c.id}
-                            onClick={() =>
-                              change("candidates", [
-                                ...job.candidates,
-                                {
-                                  id: c.id,
-                                  name:
-                                    c.candidate_name ||
-                                    c.candidate_email ||
-                                    c.id,
-                                  status: "Shortlisted",
-                                },
-                              ])
-                            }
-                          >
-                            + {c.candidate_name} · {c.candidate_email}
-                          </button>
-                        ))}
+                  {!manualSearch
+                    ? null
+                    : !pool
+                      ? "Loading candidates…"
+                      : !matches.length
+                        ? "No matching candidates"
+                        : matches.map((c) => (
+                            <button
+                              type="button"
+                              className="block w-full border-b py-3 text-left"
+                              key={c.id}
+                              onClick={() =>
+                                change("candidates", [
+                                  ...job.candidates,
+                                  {
+                                    id: c.id,
+                                    name:
+                                      c.candidate_name ||
+                                      c.candidate_email ||
+                                      c.id,
+                                    status: "Shortlisted",
+                                  },
+                                ])
+                              }
+                            >
+                              + {c.candidate_name} · {c.candidate_email}
+                            </button>
+                          ))}
                 </>
               )}
               {tab === "Notes" && (
@@ -583,7 +688,7 @@ export default function JobTracker() {
         <ResumePreviewModal
           token={token}
           candidateId={preview.id}
-          filename={preview.name + ".pdf"}
+          filename={preview.filename || preview.name + ".pdf"}
           onClose={() => setPreview(null)}
         />
       )}
