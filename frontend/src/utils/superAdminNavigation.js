@@ -4,6 +4,7 @@ export function superAdminNavigation({ icons, selectedCount, candidateCount, onb
     { to: '/statistics', label: 'TermJobs Admin Statistics', end: true, section: 'WORKSPACE', icon: icons.BarChart3 },
     { to: '/dashboard/superadmin/chat', label: 'AI Assistant', end: true, section: 'WORKSPACE', icon: icons.Chat },
     { to: '/dashboard/superadmin/requisitions', label: 'Company Requisitions', section: 'HIRING', icon: icons.Requisitions },
+    { to: "/dashboard/superadmin/job-tracker", label: "Job Tracker", section: "HIRING", icon: icons.Requisitions },
     { to: '/dashboard/superadmin/candidates', label: 'Candidate Pool', section: 'HIRING', icon: icons.Diamond, count: candidateCount },
     { to: '/dashboard/superadmin/outreach', label: 'AI Email Outreach', section: 'HIRING', icon: icons.Mail },
     { to: '/dashboard/interviews', label: 'Interviews & AI Scores', section: 'HIRING', icon: icons.Interviews },

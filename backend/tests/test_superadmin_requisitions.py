@@ -450,3 +450,29 @@ def test_viewers_pagination_is_scoped_to_requested_role(setup):
     assert set(row['id'] for row in first['viewers']).isdisjoint(row['id'] for row in second['viewers'])
     assert 'private-other' not in str(first) + str(second)
     assert client.get(path + '?page=0').status_code == 422
+
+
+def test_private_tracker_workflow(setup, monkeypatch):
+    from modules.requisition import tracker
+    db, app, client, user = setup
+    monkeypatch.setattr(tracker, 'db', db)
+    app.include_router(tracker.router)
+    url = '/api/superadmin/jobs'
+    job = client.post(url, json=dict(title='Designer', company_name='Studio', headcount=2)).json()
+    assert db.requisitions.count_documents({}) == 0
+    path = url + '/' + job['id']
+    job['candidates'] = [dict(id='one', name='Alice', status='Joined')]
+    partial = client.put(path, json=job).json()
+    assert "stage" in partial, partial
+    assert partial['stage'] != 'Filled'
+    assert client.put(path, json=job).status_code == 409
+    assert client.put(path, json=dict(partial, stage='Filled')).status_code == 422
+    partial['candidates'].append(dict(id='two', name='Bob', status='Joined'))
+    result = client.put(path, json=dict(partial, note='Complete')).json()
+    assert result['stage'] == 'Filled'
+    assert client.get(url).json()[0]['history'][-1]['note'] == 'Complete'
+    body = dict(payload(), client_request_id=job['id'])
+    posted = client.post('/api/superadmin/requisitions', json=body).json()
+    assert posted['id'] == job['posting_id']
+    user.role = 'Vendor'
+    assert client.get(url).status_code == 403

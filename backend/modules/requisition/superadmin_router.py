@@ -279,6 +279,9 @@ def post_requisition(body: PostingIn, user=Depends(require_superadmin)):
     if not user.tenant_id:
         raise HTTPException(400, 'The Super Admin account needs a platform tenant.')
     req_id = str(uuid5(NAMESPACE_URL, f'superadmin-post:{user.id}:{body.client_request_id}'))
+    tracker = db.tracker_jobs.find_one({"_id": body.client_request_id}, {"posting_id": 1})
+    if tracker:
+        req_id = tracker["posting_id"]
     existing = db.requisitions.find_one({'id': req_id, **MANAGED})
     if existing:
         # An earlier request may have committed the posting before losing its connection.

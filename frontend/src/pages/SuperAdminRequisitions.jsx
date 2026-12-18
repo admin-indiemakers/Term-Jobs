@@ -1,3 +1,4 @@
+import { useLocation } from "react-router-dom";
 import AdminPageHeader from '../components/admin/AdminPageHeader';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -56,8 +57,9 @@ export default function SuperAdminRequisitions() {
   const [error, setError] = useState('');
   const [publishError, setPublishError] = useState('');
   const [success, setSuccess] = useState('');
-  const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState(emptyForm);
+  const draft = useLocation().state?.trackerDraft;
+  const [showForm, setShowForm] = useState(Boolean(draft));
+  const [form, setForm] = useState(() => ({ ...emptyForm(), ...draft }));
   const [logoFile, setLogoFile] = useState(null);
   const [logoDragOver, setLogoDragOver] = useState(false);
   const [removeStoredLogo, setRemoveStoredLogo] = useState(false);

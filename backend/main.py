@@ -389,6 +389,8 @@ from modules.superadmin_agent.overview import router as superadmin_overview_rout
 app.include_router(superadmin_overview_router)
 from modules.requisition.superadmin_router import router as superadmin_requisitions_router, public_views_router
 app.include_router(superadmin_requisitions_router)
+from modules.requisition.tracker import router as tracker_router
+app.include_router(tracker_router)
 app.include_router(public_views_router)
 app.include_router(company_admin_agent_router)
 app.include_router(hiring_manager_agent_router)
