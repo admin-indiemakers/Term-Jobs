@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId } from 'react';
 import { createPortal } from 'react-dom';
 import {
   X,
@@ -16,6 +16,7 @@ import { useCandidateAuth } from '../context/CandidateAuthContext';
 import { validateCandidateEmail } from '../utils/candidateEmailValidation';
 import { validatePhone } from '../utils/phoneValidation';
 import ResumeUploadField from './ResumeUploadField';
+import { request } from '../api/client';
 
 const GOOGLE_CLIENT_ID =
   import.meta.env.VITE_GOOGLE_CLIENT_ID ||
@@ -49,8 +50,13 @@ export default function CandidateAuthModal({
   onClose,
   onSuccess,
   initialTab = 'login',
+  talentPool = false,
 }) {
-  const { login, loginWithGoogle, register } = useCandidateAuth();
+  const {
+    login, loginWithGoogle, register, candidateToken, candidateLoading,
+    isAuthenticated, hasResume, refreshProfile,
+  } = useCandidateAuth();
+  const titleId = useId();
 
   const [authTab, setAuthTab] = useState(initialTab);
   const [authEmail, setAuthEmail] = useState('');
@@ -71,6 +77,11 @@ export default function CandidateAuthModal({
 
   const [googleResumeRequired, setGoogleResumeRequired] = useState(false);
   const [pendingGooglePayload, setPendingGooglePayload] = useState(null);
+  const [poolJoined, setPoolJoined] = useState(false);
+  const poolLoading = talentPool && candidateLoading;
+  const poolReady = talentPool && (poolJoined || (isAuthenticated && hasResume));
+  const needsProfileResume = talentPool && isAuthenticated && !poolReady && !poolLoading && !googleResumeRequired;
+  const needsResume = googleResumeRequired || needsProfileResume;
 
   useEffect(() => {
     if (isOpen) {
@@ -187,6 +198,10 @@ export default function CandidateAuthModal({
               setGoogleResumeRequired(false);
               setPendingGooglePayload(null);
               setAuthError(null);
+              if (talentPool) {
+                setPoolJoined(true);
+                return;
+              }
               setAuthSuccessMsg('Signed in with Google successfully!');
 
               const candidate = data?.candidate || userInfo;
@@ -247,6 +262,10 @@ export default function CandidateAuthModal({
       setGoogleResumeRequired(false);
       setPendingGooglePayload(null);
       setAuthError(null);
+      if (talentPool) {
+        setPoolJoined(true);
+        return;
+      }
       setAuthSuccessMsg('Profile created! Signed in successfully.');
 
       const candidate = data?.candidate;
@@ -337,11 +356,32 @@ export default function CandidateAuthModal({
     }
   };
 
+  const handleProfileResumeUpload = async () => {
+    if (!regResume || authLoading) return;
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      const body = new FormData();
+      body.set('resume', regResume);
+      await request('/api/candidate-profile/upload-resume', {
+        method: 'POST',
+        token: candidateToken,
+        body,
+      });
+      setPoolJoined(true);
+      refreshProfile();
+    } catch (err) {
+      setAuthError(err.message || 'Could not upload your résumé. Please try again.');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
   if (!isOpen || typeof document === 'undefined') return null;
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-[#090a0c]/75 backdrop-blur-md font-sans animate-in fade-in duration-200">
-      <div className="relative w-full max-w-[520px] max-h-[92vh] overflow-y-auto rounded-[28px] border border-white/80 bg-[#fbfbf9] p-6 shadow-[0_32px_90px_-24px_rgba(0,0,0,.65)] sm:p-7 text-neutral-900">
+      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="relative w-full max-w-[520px] max-h-[92vh] overflow-y-auto rounded-[28px] border border-white/80 bg-[#fbfbf9] p-6 shadow-[0_32px_90px_-24px_rgba(0,0,0,.65)] sm:p-7 text-neutral-900">
         {/* Close button */}
         <button
           type="button"
@@ -361,15 +401,25 @@ export default function CandidateAuthModal({
               <span>Candidate waiting list</span>
             </div>
           )}
-          <h3 className="font-display text-[28px] font-bold leading-tight tracking-[-0.035em] text-neutral-950">
-            {googleResumeRequired
+          <h3 id={titleId} className="font-display text-[28px] font-bold leading-tight tracking-[-0.035em] text-neutral-950">
+            {poolReady
+              ? 'You’re in the talent pool'
+              : talentPool
+              ? needsResume ? 'Upload your résumé' : 'Join the talent pool'
+              : googleResumeRequired
               ? 'Complete your profile'
               : authTab === 'login'
               ? 'Welcome back'
               : 'Join the talent network'}
           </h3>
           <p className="mt-2 max-w-md text-sm leading-6 text-neutral-500">
-            {googleResumeRequired
+            {poolReady
+              ? 'Your candidate profile and résumé are available for matching with open roles.'
+              : poolLoading
+              ? 'Checking your candidate profile…'
+              : talentPool
+              ? needsResume ? 'Add your résumé to finish joining the talent pool.' : 'Continue with Google to create your candidate account, then upload your résumé.'
+              : googleResumeRequired
               ? 'One final step — add your résumé to enter the candidate pool.'
               : authTab === 'login'
               ? 'Sign in to manage your profile and matched opportunities.'
@@ -377,11 +427,11 @@ export default function CandidateAuthModal({
           </p>
         </div>
 
-        {googleResumeRequired && (
+        {needsResume && (
           <div className="mb-5">
             <div className="mb-5 flex items-center justify-center gap-2 text-[11px] font-medium text-neutral-500">
               <CheckCircle2 size={14} className="text-emerald-600" />
-              <span>Google account verified</span>
+              <span>{needsProfileResume ? 'Signed in' : 'Google account verified'}</span>
               <span className="text-neutral-300">/</span>
               <span className="text-neutral-900">Upload resume</span>
             </div>
@@ -398,19 +448,23 @@ export default function CandidateAuthModal({
         )}
 
         {/* Primary Action Button */}
-        {googleResumeRequired ? (
+        {poolReady ? (
+          <button type="button" onClick={onClose} className="h-12 w-full rounded-full bg-neutral-950 text-sm font-bold text-white">
+            Done
+          </button>
+        ) : poolLoading ? null : needsResume ? (
           <button
             type="button"
-            onClick={handleCompleteGoogleRegistration}
+            onClick={needsProfileResume ? handleProfileResumeUpload : handleCompleteGoogleRegistration}
             disabled={authLoading || !regResume}
             className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white font-bold text-xs tracking-wide shadow-xs active:scale-[0.99] transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed mb-4"
           >
             {authLoading ? (
-              <span>Saving profile & signing in…</span>
+              <span>{talentPool ? 'Saving your résumé…' : 'Saving profile & signing in…'}</span>
             ) : (
               <>
                 <CheckCircle2 size={15} className="text-emerald-400" />
-                <span>Complete Profile & Sign In</span>
+                <span>{talentPool ? 'Upload résumé & join' : 'Complete Profile & Sign In'}</span>
               </>
             )}
           </button>
@@ -426,7 +480,7 @@ export default function CandidateAuthModal({
           </button>
         )}
 
-        {!googleResumeRequired && (
+        {!talentPool && !googleResumeRequired && (
           <>
             {/* Divider */}
             <div className="relative mb-4 flex items-center justify-center">
@@ -486,7 +540,7 @@ export default function CandidateAuthModal({
         )}
 
         {/* TAB 1: LOGIN FORM */}
-        {!googleResumeRequired && authTab === 'login' && (
+        {!talentPool && !googleResumeRequired && authTab === 'login' && (
           <form onSubmit={handleEmailLogin} className="space-y-4">
             <div>
               <label className="block text-[11px] font-semibold text-neutral-700 uppercase tracking-wider mb-1">
@@ -540,7 +594,7 @@ export default function CandidateAuthModal({
         )}
 
         {/* TAB 2: REGISTER FORM */}
-        {!googleResumeRequired && authTab === 'register' && (
+        {!talentPool && !googleResumeRequired && authTab === 'register' && (
           <form onSubmit={handleRegisterSubmit} className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>

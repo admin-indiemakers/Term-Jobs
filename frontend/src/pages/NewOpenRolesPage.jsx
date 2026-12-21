@@ -7,7 +7,6 @@ import SEOHead from '../components/SEOHead';
 import { request } from '../api/client';
 import { loadOpenRoles } from '../utils/loadOpenRoles';
 import { Backdrop } from '../components/landing/Backdrop';
-import { WaitlistModal } from '../components/landing/WaitlistModal';
 import CandidateAuthModal from '../components/CandidateAuthModal';
 import './NewOpenRolesPage.css';
 
@@ -546,12 +545,7 @@ export default function NewOpenRolesPage({ enabled = true }) {
       />
 
       {showTalentPool && (
-        <WaitlistModal
-          onClose={closeTalentPool}
-          talent
-          candidate={candidateUser}
-          hasResume={candidateAuth?.hasResume}
-        />
+        <CandidateAuthModal isOpen onClose={closeTalentPool} talentPool />
       )}
 
       {/* Candidate Sign-In / Create Profile Authentication Modal */}
