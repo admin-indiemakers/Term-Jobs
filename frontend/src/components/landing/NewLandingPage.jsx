@@ -567,6 +567,9 @@ export default function NewLandingPage() {
                       <Link className="th-b pri" to="/open-roles">
                         Open roles <i aria-hidden="true">&rarr;</i>
                       </Link>
+                      <Link className="th-b sec" to="/open-roles?join=talent-pool">
+                        Join Talent Pool
+                      </Link>
                     </div>
                   </div>
                 )}
