@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useCandidateAuth } from '../context/CandidateAuthContext';
 import { NEW_OPEN_ROLES_HTML } from './newOpenRolesMarkup';
 import { mountOpenRolesEngine } from './newOpenRolesEngine';
@@ -7,12 +7,20 @@ import SEOHead from '../components/SEOHead';
 import { request } from '../api/client';
 import { loadOpenRoles } from '../utils/loadOpenRoles';
 import { Backdrop } from '../components/landing/Backdrop';
+import { WaitlistModal } from '../components/landing/WaitlistModal';
 import CandidateAuthModal from '../components/CandidateAuthModal';
 import './NewOpenRolesPage.css';
 
 export default function NewOpenRolesPage({ enabled = true }) {
   const containerRef = useRef(null);
   const navigate = useNavigate();
+  const { pathname, search, hash } = useLocation();
+  const showTalentPool = enabled && new URLSearchParams(search).get('join') === 'talent-pool';
+  const closeTalentPool = useCallback(() => {
+    const params = new URLSearchParams(search);
+    params.delete('join');
+    navigate({ pathname, search: params.toString(), hash }, { replace: true, preventScrollReset: true });
+  }, [hash, navigate, pathname, search]);
   const candidateAuth = useCandidateAuth();
   const candidateUser = candidateAuth?.candidateUser;
   const candidateAuthRef = useRef(candidateAuth);
@@ -528,8 +536,23 @@ export default function NewOpenRolesPage({ enabled = true }) {
       <div
         ref={containerRef}
         className="new-open-roles-inner relative z-10"
+        onClick={(event) => {
+          const link = event.target.closest('[data-join-talent-pool]');
+          if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          navigate(link.getAttribute('href'), { preventScrollReset: true });
+        }}
         dangerouslySetInnerHTML={markup}
       />
+
+      {showTalentPool && (
+        <WaitlistModal
+          onClose={closeTalentPool}
+          talent
+          candidate={candidateUser}
+          hasResume={candidateAuth?.hasResume}
+        />
+      )}
 
       {/* Candidate Sign-In / Create Profile Authentication Modal */}
       <CandidateAuthModal

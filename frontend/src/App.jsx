@@ -12,7 +12,6 @@ import { CandidateAuthProvider } from './context/CandidateAuthContext';
 import LandingPage from './pages/LandingPage';
 import CandidateWaitlistPage from './pages/CandidateWaitlistPage';
 const AuthPage = lazyWithRetry(() => import('./pages/AuthPage'));
-const OpenRolesPage = lazyWithRetry(() => import('./pages/OpenRolesPage'));
 const NewOpenRolesPage = lazyWithRetry(() => import('./pages/NewOpenRolesPage'));
 const InternshipPage = lazyWithRetry(() => import('./pages/InternshipPage'));
 import DashboardLayout from './pages/DashboardLayout';
@@ -213,6 +212,11 @@ function RequisitionRouteGuard({ children }) {
   return children;
 }
 
+function ClassicOpenRolesRedirect() {
+  const { search, hash } = useLocation();
+  return <Navigate to={{ pathname: '/open-roles', search, hash }} replace />;
+}
+
 function HorizontalTransitionLayout() {
   const location = useLocation();
   const isLanding = location.pathname === '/';
@@ -328,10 +332,10 @@ export default function App() {
           <Route path="/invite/procurement" element={<JoinProcurement />} />
           <Route path="/join/finance" element={<JoinFinance />} />
           <Route path="/invite/finance" element={<JoinFinance />} />
-          <Route path="/open-roles/classic" element={<Suspense fallback={<FullScreenLoader />}><OpenRolesPage enabled={true} /></Suspense>} />
-          <Route path="/openroles/classic" element={<Suspense fallback={<FullScreenLoader />}><OpenRolesPage enabled={true} /></Suspense>} />
-          <Route path="/jobs/classic" element={<Suspense fallback={<FullScreenLoader />}><OpenRolesPage enabled={true} /></Suspense>} />
-          <Route path="/careers/classic" element={<Suspense fallback={<FullScreenLoader />}><OpenRolesPage enabled={true} /></Suspense>} />
+          <Route path="/open-roles/classic" element={<ClassicOpenRolesRedirect />} />
+          <Route path="/openroles/classic" element={<ClassicOpenRolesRedirect />} />
+          <Route path="/jobs/classic" element={<ClassicOpenRolesRedirect />} />
+          <Route path="/careers/classic" element={<ClassicOpenRolesRedirect />} />
           <Route element={<HorizontalTransitionLayout />}>
             <Route path="/" element={null} />
             <Route path="/open-roles" element={null} />
