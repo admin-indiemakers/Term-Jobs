@@ -371,7 +371,7 @@ export default function CandidateAuthModal({
       setPoolJoined(true);
       refreshProfile();
     } catch (err) {
-      setAuthError(err.message || 'Could not upload your résumé. Please try again.');
+      setAuthError(err.message || 'Could not upload your resume. Please try again.');
     } finally {
       setAuthLoading(false);
     }
@@ -405,7 +405,7 @@ export default function CandidateAuthModal({
             {poolReady
               ? 'You’re in the talent pool'
               : talentPool
-              ? needsResume ? 'Upload your résumé' : 'Join the talent pool'
+              ? needsResume ? 'Upload your resume' : 'Join the talent pool'
               : googleResumeRequired
               ? 'Complete your profile'
               : authTab === 'login'
@@ -414,13 +414,13 @@ export default function CandidateAuthModal({
           </h3>
           <p className="mt-2 max-w-md text-sm leading-6 text-neutral-500">
             {poolReady
-              ? 'Your candidate profile and résumé are available for matching with open roles.'
+              ? 'Your candidate profile and resume are available for matching with open roles.'
               : poolLoading
               ? 'Checking your candidate profile…'
               : talentPool
-              ? needsResume ? 'Add your résumé to finish joining the talent pool.' : 'Continue with Google to create your candidate account, then upload your résumé.'
+              ? needsResume ? 'Add your resume to finish joining the talent pool.' : 'Continue with Google to create your candidate account, then upload your resume.'
               : googleResumeRequired
-              ? 'One final step — add your résumé to enter the candidate pool.'
+              ? 'One final step — add your resume to enter the candidate pool.'
               : authTab === 'login'
               ? 'Sign in to manage your profile and matched opportunities.'
               : 'Use Google or email to create your verified candidate profile.'}
@@ -460,11 +460,11 @@ export default function CandidateAuthModal({
             className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white font-bold text-xs tracking-wide shadow-xs active:scale-[0.99] transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed mb-4"
           >
             {authLoading ? (
-              <span>{talentPool ? 'Saving your résumé…' : 'Saving profile & signing in…'}</span>
+              <span>{talentPool ? 'Saving your resume…' : 'Saving profile & signing in…'}</span>
             ) : (
               <>
                 <CheckCircle2 size={15} className="text-emerald-400" />
-                <span>{talentPool ? 'Upload résumé & join' : 'Complete Profile & Sign In'}</span>
+                <span>{talentPool ? 'Upload resume & join' : 'Complete Profile & Sign In'}</span>
               </>
             )}
           </button>
